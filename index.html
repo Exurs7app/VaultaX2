@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VaultaX</title>
+<style>body{background:#0e0e10;margin:0}</style>
+<script>
+(function () {
+  var ref = (new URLSearchParams(location.search).get('ref') || '').trim();
+  if (ref && !/^[A-Za-z0-9_-]{1,64}$/.test(ref)) ref = '';
+  // Open the full VaultaX app in the browser for every device.
+  // Downloading the Android app is done from inside the app
+  // (download icon on the welcome screen / profile menu).
+  location.replace('app.html' + (ref ? '?ref=' + encodeURIComponent(ref) : ''));
+})();
+</script>
+</head>
+<body></body>
+</html>
