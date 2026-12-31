@@ -743,23 +743,115 @@ Deno.serve(async (req) => {
         await recordSession(p, b);
         return sessionOut(v, await profileOut(p));
       }
+
+// ---------- Google ID token: direct JWKS verification (root fix) ----------
+// No dependence on Supabase Auth provider Authorized Client IDs, which
+// rejected the app token audience. Accept both known web audiences (+ env).
+const GOOGLE_AUDIENCES = new Set([
+  "893468995210-m4rm6gj0vj1f4gjf97m6aar8e83ggoje.apps.googleusercontent.com",
+  "893468995210-q792o91l1tofg8fe5imjonhdkvmkttpi.apps.googleusercontent.com",
+  ...(Deno.env.get("GOOGLE_AUDIENCES") || "").split(",").map((x) => x.trim()).filter(Boolean),
+]);
+const b64url = (x: string) => Uint8Array.from(
+  atob(x.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - x.length % 4) % 4)),
+  (c) => c.charCodeAt(0));
+let googleJwks: { at: number; keys: any[] } | null = null;
+async function verifyGoogleToken(token: string, nonce?: string) {
+  const parts = token.split(".");
+  if (parts.length !== 3) fail("google_token_invalid");
+  let head: any, claims: any;
+  try {
+    head = JSON.parse(new TextDecoder().decode(b64url(parts[0])));
+    claims = JSON.parse(new TextDecoder().decode(b64url(parts[1])));
+  } catch { fail("google_token_invalid"); }
+  if (head.alg !== "RS256" || !head.kid) fail("google_token_invalid");
+  if (!["accounts.google.com", "https://accounts.google.com"].includes(claims.iss))
+    fail("google_token_invalid");
+  if (!GOOGLE_AUDIENCES.has(String(claims.aud || ""))) fail("google_audience_rejected");
+  const now = Math.floor(Date.now() / 1000);
+  if (!claims.exp || claims.exp < now - 60 || (claims.iat && claims.iat > now + 300))
+    fail("google_token_expired");
+  if (nonce && claims.nonce !== nonce) fail("google_token_invalid");
+  const email = str(claims.email, 254).toLowerCase();
+  if (!isEmail(email) || claims.email_verified !== true) fail("google_email_unverified");
+  if (!googleJwks || Date.now() - googleJwks.at > 3600000) {
+    const r = await fetch("https://www.googleapis.com/oauth2/v3/certs");
+    if (!r.ok) fail("google_keys_unavailable");
+    googleJwks = { at: Date.now(), keys: (await r.json()).keys || [] };
+  }
+  const jwk = googleJwks.keys.find((k) => k.kid === head.kid);
+  if (!jwk) { googleJwks = null; fail("google_token_invalid"); }
+  const key = await crypto.subtle.importKey("jwk", jwk,
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+  const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key,
+    b64url(parts[2]), new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
+  if (!valid) fail("google_token_invalid");
+  return { email, name: str(claims.name, 120), sub: str(claims.sub, 100),
+    picture: str(claims.picture, 500) };
+}
+async function ensureGoogleUser(g: any, ref: string) {
+  const existing = await profileBy({ email: g.email }).catch(() => null);
+  if (existing) return { id: existing.id, profile: existing, isNew: false };
+  // Find Auth user by email (profile may be missing), else create confirmed.
+  let userId = "";
+  const list = await fetch(`${URL_}/auth/v1/admin/users?per_page=1000`, { headers: H })
+    .then((r) => r.json()).catch(() => ({}));
+  userId = (list.users || []).find((u: any) =>
+    str(u.email, 254).toLowerCase() === g.email)?.id || "";
+  let isNew = false;
+  if (!userId) {
+    const base = (g.email.split("@")[0].replace(/[^A-Za-z0-9_.-]/g, "") || "user").slice(0, 20);
+    const r = await fetch(`${URL_}/auth/v1/admin/users`, { method: "POST", headers: H,
+      body: JSON.stringify({ email: g.email, email_confirm: true,
+        user_metadata: { username: base, display_name: g.name || base,
+          invited_by: ref || undefined, google_sub: g.sub } }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.id) fail("google_user_create_failed");
+    userId = d.id; isNew = true;
+  }
+  // Explicit profile creation (trigger may have raced/failed/conflicted).
+  let p = await profileById(userId);
+  for (let i = 0; !p && i < 8; i++) {
+    const base = (g.email.split("@")[0].replace(/[^A-Za-z0-9_.-]/g, "") || "user").slice(0, 18);
+    try {
+      p = await insert("profiles", { id: userId,
+        username: i ? `${base}${randomDigits(4)}` : base,
+        email: g.email, display_name: g.name || base,
+        uid: String(100000000 + Number(randomDigits(9)) % 900000000),
+        referral_code: [...crypto.getRandomValues(new Uint8Array(4))]
+          .map((x) => x.toString(16).padStart(2, "0")).join("").toUpperCase(),
+        email_verified: true });
+      await insert("asset_balances", { user_id: userId, asset: "USDT" }).catch(() => {});
+    } catch { p = await profileById(userId); }
+    if (!p) await new Promise((r) => setTimeout(r, 300));
+  }
+  if (!p) fail("google_profile_create_failed");
+  return { id: userId, profile: p, isNew };
+}
+async function mintSession(email: string, userId: string) {
+  const gen = await auth("admin/generate_link", { type: "magiclink", email });
+  const hashed = gen.hashed_token || gen.properties?.hashed_token;
+  if (!hashed) fail("google_session_failed");
+  const v = await auth("verify", { type: "magiclink", token_hash: hashed });
+  if (v.user?.id !== userId || !v.access_token) fail("google_session_failed");
+  return v;
+}
       case "googleLogin": {
         const credential = str(b.credential || b.idToken || b.id_token, 8192);
         if (!credential) return err("google_credential_missing");
-        let v: any;
-        try { v = await auth("token?grant_type=id_token", { provider: "google",
-          id_token: credential, ...(b.nonce ? { nonce: str(b.nonce, 500) } : {}) }); }
-        catch { return err("google_login_failed"); }
-        const email = str(v.user?.email, 254).toLowerCase();
-        if (!email || !v.user?.id) return err("google_login_failed");
-        let p = await profileById(v.user.id);
-        for (let i = 0; !p && i < 5; i++) {
-          await new Promise((r) => setTimeout(r, 400)); p = await profileById(v.user.id);
+        const ref = str(b.ref || b.invitationCode || b.referralCode, 100);
+        let g: any, ensured: any;
+        try {
+          g = await verifyGoogleToken(credential, b.nonce ? str(b.nonce, 500) : undefined);
+          ensured = await ensureGoogleUser(g, ref);
+        } catch (e: any) {
+          const code = /^google_[a-z_]+$/.test(e?.code || "") ? e.code : "google_login_failed";
+          return err(code, { errorCode: code });
         }
-        if (!p) return err("user_not_found");
+        let p = ensured.profile;
         gateAccount(p);
-        const isNewUser = Date.now() - new Date(p.created_at).getTime() < 5 * 60000;
-        const ref = str(b.ref || b.invitationCode, 100);
+        const isNewUser = ensured.isNew ||
+          Date.now() - new Date(p.created_at).getTime() < 5 * 60000;
         if (isNewUser && ref && !p.invited_by) {
           const inv = await profileBy({ identifier: ref }).catch(() => null);
           if (inv && inv.id !== p.id)
@@ -773,6 +865,11 @@ Deno.serve(async (req) => {
           return ok({ requiresTwoFactor: true, challengeId: challenge.id,
             username: p.username, email: p.email, uid: p.uid });
         }
+        let v: any;
+        try { v = await mintSession(p.email, p.id); }
+        catch { return err("google_session_failed", { errorCode: "google_session_failed" }); }
+        await patch("profiles", `id=eq.${p.id}`,
+          { last_login_at: new Date().toISOString(), email_verified: true }).catch(() => {});
         await recordSession(p, b);
         return sessionOut(v, await profileOut(p), { isNewUser });
       }
