@@ -2179,10 +2179,10 @@ function fmtNum(x){var n=num(x);return n.toLocaleString('en-US',{maximumFraction
 function money(x,asset){return fmtNum(x)+' '+(asset||'USDT')}
 function fmtDate(x){if(x==null||x==='')return '—';var d=new Date(x);if(isNaN(d.getTime()))return String(x);
   try{return d.toLocaleString('ar',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}catch(e){return d.toLocaleString()}}
-function ageText(x){var d=new Date(x);if(isNaN(d.getTime()))return '';var ms=Date.now()-d.getTime();if(ms<0)return 'الآن';
+function ageText(x){if(x===null||x===undefined||x==='')return '';var d=new Date(x);if(isNaN(d.getTime()))return '';var ms=Date.now()-d.getTime();if(ms<0)return 'الآن';
   var m=Math.floor(ms/60000);if(m<60)return 'منذ '+Math.max(m,1)+' دقيقة';var h=Math.floor(m/60);
   if(h<24)return 'منذ '+h+' ساعة';var dd=Math.floor(h/24);return 'منذ '+dd+' يوم'+(h%24?' و'+(h%24)+' ساعة':'')}
-function dateOf(it){return pick(it,['createdAt','timestamp','date','time','created','updatedAt','lastLogin','scheduledAt','dueDate','nextPaymentDate','nextDueDate','paymentDate'])}
+function dateOf(it){return pick(it,['verification_submitted_at','created_at','updated_at','createdAt','timestamp','date','time','created','updatedAt','lastLogin','scheduledAt','dueDate','nextPaymentDate','nextDueDate','paymentDate'])}
 function isUnsupported(r){if(!r)return false;var m=String(r.message||r.error||'');
   return /unknown|invalid action|unsupported|not implemented|no such|غير معروف|إجراء غير|action/i.test(m)}
 function unsupportedMsg(action){return '⚠️ هذه الميزة ('+action+') تحتاج تحديث سكربت الخادم أولاً. التبويبات الحالية تعمل كالمعتاد.'}
