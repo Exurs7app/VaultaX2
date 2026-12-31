@@ -960,7 +960,7 @@ table.vxt th{color:#ffdc00!important;background:#000!important}
 </div></div>
 <div id="adminPtr" aria-hidden="true"><svg viewBox="0 0 26 26"><circle class="ptr-track" cx="13" cy="13" r="10"></circle><circle class="ptr-arc" cx="13" cy="13" r="10"></circle></svg></div>
 <div id="app" class="hidden">
-<header><div class="logo">VaultaX <span>Admin</span><span class="vx-ver">4.2</span></div><div class="hdr-actions"><button class="hdr-btn hidden" id="vxBackBtn" aria-label="رجوع">‹ رجوع</button><button class="hdr-btn" id="vxBellBtn" aria-label="يحتاج قرارك — الطلبات المعلّقة">🔔<span class="vx-bell-badge" id="vxBellBadge" style="display:none">0</span></button><button class="hdr-btn" id="vxSearchBtn" aria-label="بحث ولوحة أوامر سريعة">🔍 بحث <span class="kbd">⌘K</span></button><button class="logout" id="logoutBtn">🚪 خروج</button></div></header>
+<header><div class="logo">VaultaX <span>Admin</span><span class="vx-ver">4.3</span></div><div class="hdr-actions"><button class="hdr-btn hidden" id="vxBackBtn" aria-label="رجوع">‹ رجوع</button><button class="hdr-btn" id="vxBellBtn" aria-label="يحتاج قرارك — الطلبات المعلّقة">🔔<span class="vx-bell-badge" id="vxBellBadge" style="display:none">0</span></button><button class="hdr-btn" id="vxSearchBtn" aria-label="بحث ولوحة أوامر سريعة">🔍 بحث <span class="kbd">⌘K</span></button><button class="logout" id="logoutBtn">🚪 خروج</button></div></header>
 <div id="connBar" role="status"></div>
 <main id="view"></main><nav id="tabs"></nav>
 </div>
@@ -1033,7 +1033,17 @@ table.vxt th{color:#ffdc00!important;background:#000!important}
 <script>
 var API='https://eggsfqbttfzhgkkivpfx.supabase.co/functions/v1/api';
 var FALLBACK='https://eggsfqbttfzhgkkivpfx.supabase.co/functions/v1/api';
-var PW='';try{PW=localStorage.getItem('vxAdminPw')||sessionStorage.getItem('vxAdminPw')||''}catch(e){PW=''}
+/* VaultaX2: the server hashes the received adminPassword itself and
+   compares it with ADMIN_MASTER_PASSWORD_SHA256, so the password itself
+   is sent (over HTTPS only). It is never persisted in localStorage —
+   neither plaintext nor hash; it lives in memory + sessionStorage for
+   this tab session only. Any legacy localStorage copy (hash or plain)
+   and any legacy hash in sessionStorage are purged, forcing re-login. */
+function vxIsPwHash(v){return /^[0-9a-f]{64}$/i.test(String(v||''))}
+var PW='';
+try{localStorage.removeItem('vxAdminPw')}catch(e){}
+try{PW=sessionStorage.getItem('vxAdminPw')||''}catch(e){PW=''}
+if(vxIsPwHash(PW)){PW='';try{sessionStorage.removeItem('vxAdminPw')}catch(e){}}
 function ic(p){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>'}
 var ICONS={
  dash:ic('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
@@ -1145,7 +1155,109 @@ function isReadCall(action,extra){
 var connState={online:true,lastOk:0,lastErr:0,errMsg:''};
 function isAuthError(r){
   return !!(r&&r.ok===false&&(r.error==='unauthorized'
+    ||r.error==='invalid_admin_password'
     ||/كلمة مرور الإدارة غير صحيحة|unauthorized/i.test(String(r.message||''))));
+}
+/* VaultaX2 server error codes -> short Arabic (never show raw codes). */
+var VX_ERR_AR={invalid_admin_password:'كلمة مرور الإدارة غير صحيحة',
+  unauthorized:'انتهت الجلسة، سجّل الدخول مجدداً',UNAUTHORIZED:'انتهت الجلسة، سجّل الدخول مجدداً',
+  not_found:'غير موجود',user_not_found:'المستخدم غير موجود',
+  recipient_not_found:'المستلم غير موجود',invalid_id:'معرّف غير صالح',
+  invalid_amount:'مبلغ غير صالح',invalid_rate:'سعر غير صالح',
+  invalid_address:'عنوان غير صالح',invalid_pair:'زوج غير صالح',
+  invalid_kind:'نوع غير صالح',invalid_op:'عملية غير صالحة',
+  invalid_input:'بيانات غير صالحة',invalid_token:'رمز غير صالح',
+  insufficient_balance:'الرصيد غير كافٍ',below_minimum:'أقل من الحد الأدنى',
+  fund_password_invalid:'كلمة سر الأموال غير صحيحة',
+  fund_password_too_short:'كلمة سر الأموال قصيرة',
+  code_invalid:'الكود غير صالح',plan_invalid:'الخطة غير صالحة',
+  active_plan_conflict:'توجد خطة نشطة',pending_code_conflict:'يوجد كود معلّق',
+  invalid_kyc_image:'صورة الهوية غير صالحة',kyc_front_required:'صورة وجه الهوية مطلوبة',
+  kyc_upload_failed:'تعذّر رفع صورة الهوية',kyc_delete_failed:'تعذّر حذف صور الهوية',
+  empty_ticket:'اكتب رسالتك أولاً',empty_message:'اكتب الرسالة أولاً',
+  invalid_price_alert:'تنبيه سعر غير صالح',empty:'لا بيانات',
+  confirmation_required:'يلزم التأكيد أولاً',invalid_cleanup_days:'مدة غير صالحة',
+  google_not_configured:'دخول Google غير مهيأ بعد',google_login_failed:'تعذّر دخول Google',
+  google_credential_missing:'بيانات Google ناقصة',auth_error:'تعذّر التحقق من الحساب',
+  banned:'الحساب محظور',removed:'هذه الميزة غير متاحة',
+  unknown_action:'هذه الميزة غير متاحة على الخادم',server_error:'خطأ في الخادم، حاول مجدداً',
+  db_error:'خطأ في قاعدة البيانات، حاول مجدداً',Error:'حدث خطأ، حاول مجدداً'};
+function vxErrAr(r){
+  if(!r||r.ok!==false)return r;
+  var code=String(r.error||'');
+  if(VX_ERR_AR[code])r.message=VX_ERR_AR[code];
+  else if(!/[\u0600-\u06FF]/.test(String(r.message||'')))
+    r.message='تعذّر التنفيذ، حاول مجدداً';
+  return r;
+}
+/* Unify Supabase snake_case rows with the field names this UI reads. */
+function vxNormItem(it){
+  if(!it||typeof it!=='object'||Array.isArray(it))return it;
+  function alias(to,from){if(it[to]==null&&it[from]!=null)it[to]=it[from]}
+  alias('createdAt','created_at');alias('updatedAt','updated_at');
+  alias('displayName','display_name');alias('referralCode','referral_code');
+  alias('verificationStatus','verification_status');
+  alias('walletAddress','wallet_address');alias('address','wallet_address');
+  alias('depositAddress','deposit_address');alias('networkLabel','network_label');
+  alias('reward','reward_amount');alias('rewardAmount','reward_amount');
+  alias('approvedAmount','approved_amount');alias('clientReference','client_reference');
+  alias('transactionNumber','transaction_number');alias('processedAt','processed_at');
+  alias('reason','verification_reject_reason');
+  alias('rejectionReason','verification_reject_reason');
+  alias('rejectionReason','rejection_reason');alias('reason','rejection_reason');
+  alias('planName','plan_name');alias('startAt','start_at');alias('endAt','end_at');
+  alias('nextPayoutAt','next_payout_at');alias('paidProfit','paid_profit');
+  alias('dailyProfit','daily_profit');alias('dailyRate','daily_rate');
+  alias('paidDays','paid_days');alias('teamEarnings','team_earnings');
+  alias('title','title_ar');alias('body','body_ar');
+  alias('sendAt','send_at');alias('scheduledAt','send_at');
+  alias('time','time_of_day');alias('sentCount','sent_count');
+  if(it.statusCode==null&&it.status!=null)it.statusCode=it.status;
+  if(it.enabled==null&&it.active!=null)it.enabled=it.active===true;
+  if(it.target&&typeof it.target==='object'){
+    if(it.segment==null&&it.target.segment)it.segment=it.target.segment;
+    if(!it.identifier&&it.target.username)it.identifier=it.target.username;
+  }
+  return it;
+}
+function vxNormResponse(action,r){
+  if(!r||typeof r!=='object')return r;
+  vxErrAr(r);
+  ['deposits','withdrawals','codes','users','items','tickets','plans',
+   'templates','schedules','campaigns','members','sessions','notes']
+   .forEach(function(k){if(Array.isArray(r[k]))r[k].forEach(vxNormItem)});
+  ['user','item','plan'].forEach(function(k){if(r[k])vxNormItem(r[k])});
+  if(Array.isArray(r.codes)&&!r.trades)r.trades=r.codes;
+  var itemKey={adminDeposits:'deposits',adminWithdrawals:'withdrawals',
+    adminTrades:'codes',adminUsers:'users',adminSupportTickets:'tickets',
+    adminPlans:'plans',adminKycList:'users',adminListSchedules:'schedules',
+    adminPushTemplates:'templates',adminCampaigns:'campaigns'}[action];
+  if(itemKey&&Array.isArray(r[itemKey])&&!Array.isArray(r.items))r.items=r[itemKey];
+  if(action==='adminBulkDecide'&&Array.isArray(r.results)){
+    r.succeeded=r.results.filter(function(x){return x&&x.ok}).length;
+    r.failed=r.results.length-r.succeeded;
+  }
+  if(r.counts&&(action==='adminDashboard'||action==='adminUsers'
+      ||action==='adminDeposits'||action==='adminTrades')){
+    var users=Array.isArray(r.users)?r.users:[];
+    var srv=r.stats||{};
+    r.stats=Object.assign({},srv,{
+      users:srv.users!=null?srv.users:(r.counts.users!=null?r.counts.users:users.length),
+      pendingDeposits:srv.pendingDeposits!=null?srv.pendingDeposits:(r.counts.deposits||0),
+      pendingWithdrawals:srv.pendingWithdrawals!=null?srv.pendingWithdrawals:(r.counts.withdrawals||0),
+      pendingTrades:srv.pendingTrades!=null?srv.pendingTrades:(r.counts.codes||0),
+      totalBalance:srv.totalBalance!=null?srv.totalBalance
+        :users.reduce(function(a,u){return a+(Number(u.balance)||0)},0),
+      activeUsers:srv.activeUsers!=null?srv.activeUsers
+        :users.filter(function(u){return !u.banned}).length,
+      kycPending:srv.kycPending!=null?srv.kycPending
+        :(r.counts.kyc!=null?r.counts.kyc:users.filter(function(u){
+          return u.verification_status==='pending'}).length),
+      supportUnanswered:srv.supportUnanswered!=null?srv.supportUnanswered
+        :(r.counts.support!=null?r.counts.support:undefined),
+      generatedAt:srv.generatedAt||new Date().toISOString()});
+  }
+  return r;
 }
 function setConn(ok,msg){
   connState.online=ok;
@@ -1256,6 +1368,7 @@ function api(action,extra){
         r=await once(FALLBACK,30000);
       }
     }
+    r=vxNormResponse(action,r);
     if(isAuthError(r))handleAuthExpired();
     setConn(true);
     return r;
@@ -1313,15 +1426,50 @@ function isBanned(u){return u.banned===true||u.banned==='true'||u.banned===1||/b
 function truthy(x){return x===true||x==='true'||x===1||x==='1'||x==='on'}
 async function loadSettings(force){
   if(settings&&!force)return settings;
-  var r=await api('adminGetSettings');settings=(r&&r.settings)||{};
+  var r=await api('adminGetSettings');
+  var out={};
+  if(r&&Array.isArray(r.settings))r.settings.forEach(function(row){
+    if(row&&row.key)out[row.key]=row.value});
+  else if(r&&r.settings&&typeof r.settings==='object')
+    Object.assign(out,r.settings);
+  var upd=out.app_update||{};
+  out.latestVersion=upd.latest_version!=null?upd.latest_version:out.latestVersion;
+  out.minVersion=upd.min_version!=null?upd.min_version:out.minVersion;
+  out.apkUrl=upd.apk_url||out.apkUrl||'';
+  if(r&&Array.isArray(r.featureFlags)){
+    out.featureFlags={};
+    r.featureFlags.forEach(function(f){if(f&&f.key)out.featureFlags[f.key]=
+      {enabled:f.enabled!==false,audience:'all',
+       rolloutPercent:f.rollout_percent!=null?f.rollout_percent:100}});
+  }
+  if(r&&Array.isArray(r.depositCatalog))
+    out.depositCatalog=r.depositCatalog.map(function(e){return{
+      asset:e.asset,network:e.network,current:e.address,previous:'',
+      rollout:e.rollout_percent!=null?e.rollout_percent:100,
+      enabled:e.active!==false,memo:e.memo||'',
+      minimumAmount:e.minimum_amount!=null?e.minimum_amount:0,
+      networkLabel:e.network_label||''}});
+  if(r&&Array.isArray(r.supportChannels))
+    out.supportChannels=r.supportChannels.map(function(c){return{
+      id:c.id,type:c.kind||c.type||'link',label:c.label||'',
+      value:c.value||'',display:c.display||c.value||'',active:c.active!==false,
+      sortOrder:c.sort_order||0}});
+  out.opsConfig=out.opsConfig||out.ops_config||{};
+  if(r&&r.latestVersion!=null)out.latestVersion=r.latestVersion;
+  if(r&&r.minVersion!=null)out.minVersion=r.minVersion;
+  if(r&&r.apkUrl)out.apkUrl=r.apkUrl;
+  settings=out;
   return settings;
 }
 async function saveSettings(patch,btn){
-  var cur=await loadSettings();var next=Object.assign({},cur,patch);
   if(btn)btn.disabled=true;
-  try{var r=await api('adminSetSettings',Object.assign({},next,{settings:next}));
-    if(r&&r.ok!==false){settings=(r.settings)||next;toast('✅ تم حفظ الإعدادات');return true}
-    toast((r&&r.message)||'تعذّر حفظ الإعدادات',1);return false;
+  try{
+    var r=await api('adminSetSettings',{settings:patch||{}});
+    if(!r||r.ok===false){
+      toast((r&&r.message)||'تعذّر حفظ الإعدادات',1);return false;
+    }
+    settings=null;await loadSettings(true);
+    toast('✅ تم حفظ الإعدادات');return true;
   }catch(e){toast('تعذّر الاتصال بالخادم',1);return false}
   finally{if(btn)btn.disabled=false}
 }
@@ -1439,7 +1587,7 @@ var schedAt='';           /* datetime-local value, kept across refresh */
 var schedItems=null;      /* last adminListScheduledPush result */
 function normDaily(r){
   var d=defaultDaily();if(!r)return d;
-  var src=r.daily||r.config||r.settings||r;
+  var src=r.dailyPush||r.daily||r.config||r.settings||r;
   if(src.enabled!=null)d.enabled=truthy(src.enabled);
   else if(src.on!=null)d.enabled=truthy(src.on);
   else if(r.enabled!=null)d.enabled=truthy(r.enabled);
@@ -1452,18 +1600,18 @@ function normDaily(r){
     if(sl.body)d.slots[i].body=sl.body;}
   return d;
 }
-function dailyPayload(){return {enabled:dailyState.enabled,slots:dailyState.slots,
-  daily:{enabled:dailyState.enabled,slots:dailyState.slots}}}
+function dailyPayload(){return {value:{enabled:dailyState.enabled,
+  slots:dailyState.slots}}}
 async function saveDaily(btn,quiet){
   if(btn)btn.disabled=true;
   try{var r=await api('adminSetDailyPush',dailyPayload());
-    if(r&&r.ok!==false){dailyDirty=false;if(r.daily||r.slots)dailyState=normDaily(r);
+    if(r&&r.ok!==false){dailyDirty=false;if(r.dailyPush||r.daily||r.slots)dailyState=normDaily(r);
       if(!quiet)toast(dailyState.enabled?'🔔 تم تفعيل 3 إشعارات يومياً ✅':'🔕 تم إيقاف الإشعارات اليومية');return true}
     toast((r&&r.message)||'تعذّر حفظ الإشعارات اليومية',1);return false;
   }catch(e){toast('تعذّر الاتصال بالخادم',1);return false}
   finally{if(btn)btn.disabled=false}
 }
-function schedWhen(it){return it.scheduledAt||it.sendAt||it.time||it.at||it.datetime||''}
+function schedWhen(it){return it.send_at||it.scheduledAt||it.sendAt||it.at||it.datetime||''}
 function schedStatus(it){
   var st=String(it.status||'').toLowerCase();
   if(st==='sending')return 'sending';
@@ -1518,7 +1666,7 @@ function bindSchedListBase(){
     if(!confirm('إلغاء جدولة «'+(it.title||'الإشعار')+'»؟'))return;
     b.disabled=true;b.textContent='⏳ جارٍ الإلغاء…';
     try{var id=it.id!=null?it.id:it.row;
-      var rr=await api('adminCancelScheduledPush',{id:id,row:id});
+      var rr=await api('adminCancelScheduledPush',{id:id});
       if(rr&&rr.ok!==false){toast('❌ تم إلغاء الجدولة');await loadScheduled()}
       else{toast((rr&&rr.message)||'تعذّر الإلغاء',1);b.disabled=false;b.textContent='❌ إلغاء الجدولة'}
     }catch(e){toast('تعذّر الاتصال بالخادم',1);b.disabled=false;b.textContent='❌ إلغاء الجدولة'}}});
@@ -1663,8 +1811,8 @@ async function renderPushBase(v){
     if(!confirm('جدولة الإشعار '+(toUser?('إلى '+id):'لكل المستخدمين')+' بتاريخ '+fmtWhen(when)+'؟'))return;
     this.disabled=true;this.textContent='⏳ جارٍ الجدولة…';
     try{var iso=when.toISOString();
-      var rr=await api('adminSchedulePush',{title:title,body:body,target:toUser?'users':'all',
-        identifier:toUser?id:'',scheduledAt:iso,sendAt:iso});
+      var rr=await api('adminSchedulePush',{title:title,body:body,
+        target:toUser?{username:id}:{segment:'all'},sendAt:iso});
       if(rr&&rr.ok!==false){toast('⏰ تمت جدولة الإشعار ✅');schedAt='';schedInput.value='';await loadScheduled()}
       else toast((rr&&rr.message)||'تعذّرت الجدولة',1);
     }catch(e){toast('تعذّر الاتصال بالخادم',1)}
@@ -1685,7 +1833,7 @@ async function renderPushBase(v){
     if(toUser&&!id){toast('حدّد المستخدم أولاً',1);return}
     if(!confirm(toUser?('إرسال الإشعار إلى '+id+'؟'):'إرسال الإشعار لجميع المستخدمين؟'))return;
     this.disabled=true;this.textContent='⏳ جارٍ الإرسال…';
-    try{var rr=toUser?await api('adminSendToUser',{identifier:id,title:title,body:body})
+    try{var rr=toUser?await api('adminSendToUser',{username:id,title:title,body:body})
                       :await api('adminBroadcast',{title:title,body:body});
       if(rr&&rr.ok!==false)toast('🔔 تم الإرسال إلى '+(rr.sent!=null?rr.sent:0)+' جهاز ✅');
       else toast((rr&&rr.message)||'تعذّر الإرسال',1);
@@ -2061,11 +2209,12 @@ function bindOpsSettings(v){
 
 /* ===== Support channels ===== */
 var SUPPORT_TYPE_DEFS=[['email','✉️ بريد إلكتروني'],['whatsapp','💬 واتساب'],['telegram','✈️ تيليجرام'],['link','🔗 رابط آخر']];
-function supportChannelsOf(s){var raw=(s&&s.supportChannels)||[];return Array.isArray(raw)&&raw.length?raw:[{id:'email',type:'email',label:'البريد الإلكتروني',value:'',display:''},{id:'whatsapp',type:'whatsapp',label:'واتساب',value:'',display:''}];}
+function supportChannelsOf(s){var raw=(s&&s.supportChannels)||[];return Array.isArray(raw)?raw:[];}
 function supportChannelsPanelHtml(s){
  var list=supportChannelsOf(s);
  return '<div class="panel"><h3>🎧 قنوات الدعم</h3>'
- +'<p class="hsub">عدّل رقم/رابط واتساب والبريد، أو أضف طريقة تواصل جديدة (تيليجرام أو رابط آخر) أو احذف طريقة. تسري فوراً في التطبيق الأساسي بدون تحديث، وتظهر بنفس شكل حقول الدعم الحالية. كل تغيير يُسجَّل في سجل التدقيق.</p>'
+ +'<p class="hsub">عدّل رقم/رابط واتساب والبريد، أو أضف طريقة تواصل جديدة (تيليجرام أو رابط آخر) أو احذف طريقة. تسري فوراً في التطبيق الأساسي بدون تحديث.</p>'
+ +(list.length?'':'<div class="notice">لا قنوات دعم على الخادم بعد — أضف أول طريقة تواصل.</div>')
  +'<div id="supportChannelsList">'
  +list.map(function(c,i){return supportChannelRowHtml(c,i)}).join('')
  +'</div>'
@@ -2081,12 +2230,14 @@ function supportChannelRowHtml(c,i){
  +'<label class="fl">القيمة (بريد / رقم واتساب / اسم مستخدم تيليجرام / رابط https)</label>'
  +'<input data-sup-value dir="ltr" style="text-align:left" autocomplete="off" value="'+esc(c.value||'')+'">'
  +'<input type="hidden" data-sup-id value="'+esc(c.id||'')+'">'
+ +'<input type="hidden" data-sup-display value="'+esc(c.display||c.value||'')+'">'
  +'<button class="btn ghost" data-sup-del style="margin-top:8px">🗑 حذف هذه الطريقة</button></div>';}
 function bindSupportChannels(v){
  var add=document.getElementById('supportChannelAdd'),save=document.getElementById('supportChannelsSave'),box=document.getElementById('supportChannelsList');
  if(!add||!save||!box)return;
  function bindDeletes(){box.querySelectorAll('[data-sup-del]').forEach(function(b){b.onclick=function(){
-   if(box.querySelectorAll('[data-support-row]').length<=1){toast('⚠ يجب بقاء طريقة تواصل واحدة على الأقل',1);return;}
+   if(box.querySelectorAll('[data-support-row]').length<=1
+     &&box.querySelector('[data-sup-id]').value.trim()){toast('⚠ يجب بقاء طريقة تواصل واحدة على الأقل',1);return;}
    if(confirm('حذف طريقة التواصل هذه؟ يسري الحذف بعد الحفظ.'))b.closest('[data-support-row]').remove();};});}
  bindDeletes();
  add.onclick=function(){
@@ -2097,7 +2248,8 @@ function bindSupportChannels(v){
    var next=rows.map(function(r){return{id:r.querySelector('[data-sup-id]').value.trim(),
      type:r.querySelector('[data-sup-type]').value,
      label:r.querySelector('[data-sup-label]').value.trim(),
-     value:r.querySelector('[data-sup-value]').value.trim()};});
+     value:r.querySelector('[data-sup-value]').value.trim(),
+     display:(r.querySelector('[data-sup-display]')||{}).value||r.querySelector('[data-sup-value]').value.trim()};});
    if(next.some(function(c){return !c.label||!c.value})){toast('⚠ املأ الاسم والقيمة لكل طريقة',1);return;}
    if(!confirm('حفظ قنوات الدعم؟ تسري فوراً في التطبيق الأساسي.'))return;
    save.disabled=true;var ok=await saveSettings({supportChannelsUpdate:next},null);save.disabled=false;
@@ -2112,7 +2264,7 @@ async function renderSettings(v){
   +'<div class="panel"><h3>📱 إصدار التطبيق</h3><p class="hsub">تتحكم هذه القيم بطلب التحديث داخل التطبيق.</p>'
   +'<label class="fl">أحدث إصدار (latestVersion)</label><input id="latestVersion" inputmode="decimal" placeholder="مثال: 15" value="'+esc(s.latestVersion==null?'':s.latestVersion)+'">'
   +'<label class="fl">أدنى إصدار مسموح (minVersion)</label><input id="minVersion" inputmode="decimal" placeholder="مثال: 15" value="'+esc(s.minVersion==null?'':s.minVersion)+'">'
-  +'<label class="fl">رابط ملف التطبيق (apkUrl)</label><input id="apkUrl" dir="ltr" style="text-align:left" placeholder="https://…/VaultaX.apk" value="'+esc(s.apkUrl||'')+'">'
+  +'<label class="fl">رابط ملف التطبيق (apkUrl)</label><input id="apkUrl" dir="ltr" style="text-align:left" placeholder="https://…/VaultaX2.apk" value="'+esc(s.apkUrl||'')+'">'
   +'<button class="btn" id="saveSet">حفظ الإعدادات</button>'
   +'<button class="btn ghost" id="forceSet" style="margin-top:8px">تفعيل التحديث الإجباري على أحدث إصدار</button>'
   +'<div class="note" id="verState">الحالي على الخادم: أحدث إصدار '+(s.latestVersion==null?'—':s.latestVersion)+' · أدنى إصدار '+(s.minVersion==null?'—':s.minVersion)+'. التحديث الإجباري يعمل فقط عندما يكون «أدنى إصدار» أكبر من إصدار تطبيق المستخدم؛ رفع «أحدث إصدار» وحده يظهر تنبيهاً اختيارياً فقط.</div>'
@@ -2161,7 +2313,12 @@ async function renderSettings(v){
     document.getElementById('minVersion').value=lv;
     document.getElementById('saveSet').click()};
 }
-function savePw(){try{localStorage.setItem('vxAdminPw',PW)}catch(e){}try{sessionStorage.removeItem('vxAdminPw')}catch(e){}}
+function savePw(){
+  /* Session only: memory + sessionStorage. Never localStorage. */
+  try{localStorage.removeItem('vxAdminPw')}catch(e){}
+  try{if(PW)sessionStorage.setItem('vxAdminPw',PW);
+    else sessionStorage.removeItem('vxAdminPw')}catch(e){}
+}
 function clearPw(){PW='';try{localStorage.removeItem('vxAdminPw')}catch(e){}try{sessionStorage.removeItem('vxAdminPw')}catch(e){}}
 
 /* ===== New admin modules (support/KYC/plans/referrals/audit/detail/bulk) =====
@@ -2227,14 +2384,16 @@ function supportBadge(st){
     :st==='replied'?'<span class="badge done">✅ تم الرد</span>':'<span class="badge kyc-no">🔒 مغلق</span>';
 }
 function kycStatusOf(u){
-  var raw=pick(u,['kycStatus','kyc','verificationStatus','identityStatus']);
+  var raw=pick(u,['verification_status','verificationStatus','kycStatus','kyc','identityStatus','status']);
   if(raw==null){if(truthy(u.verified)||truthy(u.isVerified)||truthy(u.kycVerified))return 'approved';
     if(u.verified===false||u.isVerified===false)return 'none';return ''}
-  var s=String(raw).toLowerCase();
-  if(/approved|verified|done|معتمد|موثّق|موثق|مقبول/.test(s))return 'approved';
+  var s=String(raw).toLowerCase().trim();
+  if(s==='unverified'||s==='none'||s==='not_verified')return 'none';
+  if(s==='verified'||s==='approved'||s==='done')return 'approved';
   if(/pending|review|waiting|قيد|مراجعة|انتظار/.test(s))return 'pending';
   if(/rejected|declined|مرفوض/.test(s))return 'rejected';
-  if(/none|not|غير|لا/.test(s))return 'none';
+  if(/approved|معتمد|موثّق|موثق|مقبول/.test(s))return 'approved';
+  if(/none|غير|لا/.test(s))return 'none';
   return s;
 }
 function kycBadge(u){var st=kycStatusOf(u||{});
@@ -2508,7 +2667,7 @@ async function openUserDetail(identifier,name){
   document.getElementById('udBan').onclick=async function(){
     if(!confirm(ban?('رفع الحظر عن @'+username+'؟'):('حظر حساب @'+username+'؟')))return;
     this.disabled=true;this.textContent='جارٍ التنفيذ…';
-    try{var rr=await api('adminSetBan',{identifier:username||email,banned:!ban});
+    try{var rr=await api('adminSetBan',{username:username,banned:!ban});
       if(rr&&rr.ok!==false){toast(ban?'✅ تم رفع الحظر':'🚫 تم حظر الحساب');
         invalidateCache('adminUsers');listState.users.loaded=false;openUserDetail(identifier,name)}
       else{toast((rr&&rr.message)||'تعذّر التنفيذ',1);this.disabled=false}
@@ -2647,12 +2806,13 @@ function miniBarsHtml(s){
   var metrics=[['👥 مستخدمون جدد','users'],['📥 إيداعات','deposits'],
     ['📤 سحوبات','withdrawals'],['💹 صفقات','trades']];
   var rows=metrics.map(function(m){
-    var a=Number(periodVal(s,7,[m[1]]))||0,b=Number(periodVal(s,30,[m[1]]))||0;
+    var av=periodVal(s,7,[m[1]]),bv=periodVal(s,30,[m[1]]);
+    var a=Number(av)||0,b=Number(bv)||0;
     var mx=Math.max(a,b,1);
     return '<div class="mb-row"><span class="mb-label">'+m[0]+'</span><span>'
       +'<span class="mb-track"><span class="mb-bar d7"><i style="width:'+Math.round(a/mx*100)+'%"></i></span>'
       +'<span class="mb-bar d30"><i style="width:'+Math.round(b/mx*100)+'%"></i></span></span>'
-      +'<span class="mb-vals">7 أيام <b>'+a+'</b> · 30 يوماً <b>'+b+'</b></span></span></div>';
+      +'<span class="mb-vals">7 أيام <b>'+(av==null?'—':a)+'</b> · 30 يوماً <b>'+(bv==null?'—':b)+'</b></span></span></div>';
   }).join('');
   return '<div class="panel"><h3>📊 نشاط 7 مقابل 30 يوماً</h3>'
     +'<div class="legend"><span><i style="background:var(--gold)"></i>آخر 7 أيام</span>'
@@ -2666,9 +2826,9 @@ async function runGlobalSearch(){
   if(q.length<2){box.innerHTML='<div class="empty" style="padding:16px">اكتب حرفين على الأقل للبحث الشامل</div>';return}
   box.innerHTML=skeletonHtml(2);
   var specs=[['users','👥 مستخدمون','adminUsers',['users','items']],
-    ['dep','📥 إيداعات','adminDeposits',['items']],
-    ['wdr','📤 سحوبات','adminWithdrawals',['items']],
-    ['trades','💹 صفقات','adminTrades',['items','trades']]];
+    ['dep','📥 إيداعات','adminDeposits',['items','deposits']],
+    ['wdr','📤 سحوبات','adminWithdrawals',['items','withdrawals']],
+    ['trades','💹 صفقات','adminTrades',['items','trades','codes']]];
   var res=await Promise.allSettled(specs.map(function(sp){
     return apiNew(sp[2],{query:q,limit:5,offset:0});
   }));
@@ -2756,8 +2916,8 @@ function drawDash(v,s,state){
   +dashCard(s.pendingDeposits,'📥 إيداع بانتظار القرار',Number(s.pendingDeposits)>0,'dep','pending')
   +dashCard(s.pendingWithdrawals,'📤 سحب بانتظار القرار',Number(s.pendingWithdrawals)>0,'wdr','pending')
   +dashCard(pendingTrades,'💹 صفقات قيد المعالجة',Number(pendingTrades)>0,'trades','pending')
-  +dashCard(money(s.completedDeposits||0),'✅ إيداعات مكتملة')
-  +dashCard(money(s.completedWithdrawals||0),'✅ سحوبات منفّذة')
+  +dashCard(s.completedDeposits==null?null:money(s.completedDeposits),'✅ إيداعات مكتملة')
+  +dashCard(s.completedWithdrawals==null?null:money(s.completedWithdrawals),'✅ سحوبات منفّذة')
   +dashCard(sup,'🎫 دعم بلا رد',sup>0,'support','new')
   +dashCard(kycPending,'🛡️ KYC بانتظار المراجعة',Number(kycPending)>0,'kyc','pending')
   +dashCard(dueToday?(dueToday.count+(dueToday.amount?' · '+money(dueToday.amount):'')):null,'💸 دفعات خطط اليوم',dueToday&&dueToday.count>0,'plans','all')
@@ -2867,7 +3027,7 @@ function loadInbox(){
   inboxLoading=(async function(){
     try{
       var res=await Promise.allSettled(specs.map(function(sp){
-        return apiNew(sp[2],{status:'pending',limit:100,offset:0})}));
+        return apiNew(sp[2],{status:sp[0]==='support'?'open':'pending',limit:100,offset:0})}));
       var dis=inboxDismissed(),fresh=[],anyOk=false;
       specs.forEach(function(sp,i){
         var r=res[i].status==='fulfilled'?res[i].value:null;
@@ -2930,10 +3090,8 @@ function openInboxDetail(x){
     if(d==='approve'&&!isTrade&&!(amt>0)){toast('أدخل مبلغاً صحيحاً أكبر من صفر',1);return}
     if(!confirm(d==='approve'?('تأكيد الموافقة'+(!isTrade?' بمبلغ '+amt:'')+'؟'):'تأكيد الرفض؟'))return;
     var action=isTrade?'adminDecideTrade':(x.kind==='dep'?'adminDecideDeposit':'adminDecideWithdrawal');
-    var payload=isTrade?{id:it.id,decision:d,approve:d==='approve'}
-      :{row:Number(it.row!=null?it.row:it.id),id:(it.row!=null?it.row:it.id),decision:d,
-        approve:d==='approve',amount:d==='approve'?amt:undefined,
-        approvedAmount:d==='approve'?amt:undefined};
+    var payload={id:it.id,decision:d,approve:d==='approve',
+        approvedAmount:(!isTrade&&d==='approve')?amt:undefined};
     var rr=await api(action,payload);
     if(rr&&rr.ok!==false){toast('✅ تم التنفيذ');closeModal();
       invalidateCache('adminDashboard');invalidateCache('adminDeposits');
@@ -2948,7 +3106,7 @@ function openInboxDetail(x){
   document.getElementById('inboxBan').onclick=async function(){
     var id=it.username||it.email;if(!id)return;
     if(!confirm('حظر حساب @'+id+'؟ لن يتمكن من استخدام المنصة حتى ترفع الحظر.'))return;
-    var rr=await api('adminSetBan',{identifier:id,banned:true});
+    var rr=await api('adminSetBan',{username:it.username||id,banned:true});
     if(rr&&rr.ok!==false)toast('🚫 تم حظر الحساب');
     else toast((rr&&rr.message)||'تعذّر الحظر',1);
   };
@@ -3029,10 +3187,9 @@ function openKycInboxDetail(x){
       if(reason===null)return;
       if(!reason.trim()){toast('اكتب سبب الرفض أولاً',1);return}}
     else if(!confirm('اعتماد تحقق @'+(it.username||'')+'؟'))return;
-    var rr=await apiNew('adminKycDecide',{id:pick(it,['id','row','uid']),
-      row:pick(it,['row','id']),uid:it.uid||'',identifier:userIdent(it)||'',
-      username:it.username||'',email:it.email||'',decision:d,
-      status:d==='approve'?'approved':'rejected',reason:reason.trim()});
+    var rr=await apiNew('adminKycDecide',{uid:it.uid||'',
+      username:it.username||'',decision:d,approve:d==='approve',
+      reason:reason.trim()});
     if(rr&&rr.ok!==false){
       toast(d==='approve'?'✅ تم اعتماد التوثيق':'❌ تم رفض التوثيق مع السبب');
       closeModal();
@@ -3065,13 +3222,27 @@ function fmtBytes(n){
   if(n<1024*1024*1024)return (n/(1024*1024)).toFixed(n<10*1024*1024?2:1)+' MB';
   return (n/(1024*1024*1024)).toFixed(2)+' GB';
 }
-function dbBiggest(d){
+function dbBiggestTable(d){
   var t=(d&&d.tables&&d.tables[0])||null;
-  var st=(d&&d.storage)||[];
-  var topStorage=st.length?st[0]:null;
-  if(topStorage&&(!t||Number(topStorage.bytes)>Number(t.total_bytes)))
-    return {name:'تخزين: '+topStorage.bucket,bytes:Number(topStorage.bytes)||0};
   return t?{name:t.name,bytes:Number(t.total_bytes)||0}:null;
+}
+function dbBiggestStorage(d){
+  var st=(d&&d.storage)||[];
+  var top=st.slice().sort(function(a,b){return (Number(b.bytes)||0)-(Number(a.bytes)||0)})[0];
+  return top?{name:top.bucket,bytes:Number(top.bytes)||0,objects:Number(top.objects)||0}:null;
+}
+function dbQuotaHtml(label,used,limit,extra){
+  var pct=limit>0?Math.min(100,(used*100)/limit):0;
+  return '<div class="db-quota"><div class="db-big">'+esc(label)+' '
+    +esc(fmtBytes(used))+' <small>من '+esc(fmtBytes(limit))+' · '
+    +pct.toFixed(pct<10?2:1)+'%</small></div>'
+    +'<div class="db-bar"><i class="'+(pct>=85?'hot':'')+'" style="width:'
+    +Math.max(pct,1.5)+'%"></i></div>'
+    +'<div class="db-grid">'
+    +'<div class="db-cell"><small>المستخدم</small><b>'+esc(fmtBytes(used))+'</b></div>'
+    +'<div class="db-cell"><small>المتبقي</small><b>'
+    +esc(fmtBytes(Math.max(limit-used,0)))+'</b></div>'
+    +extra+'</div></div>';
 }
 function dbCardHtml(){
   var head='<div class="db-card"><div class="db-head"><span class="db-ic">🗄️</span>'
@@ -3083,22 +3254,16 @@ function dbCardHtml(){
   }
   var d=dbStatsData;
   var used=Number(d.database_bytes)||0,limit=Number(d.limit_bytes)||(500*1024*1024);
-  var pct=limit>0?Math.min(100,(used*100)/limit):0;
-  var big=dbBiggest(d);
+  var bigT=dbBiggestTable(d),bigS=dbBiggestStorage(d);
+  var stUsed=Number(d.storage_bytes)||0;
+  var stLimit=Number(d.storage_limit_bytes)||(1024*1024*1024);
   return head
-    +'<div class="db-big">'+esc(fmtBytes(used))+' <small>من '+esc(limit===500*1024*1024?'500 MB':fmtBytes(limit))
-    +' · '+pct.toFixed(pct<10?2:1)+'%</small></div>'
-    +'<div class="db-bar"><i class="'+(pct>=85?'hot':'')+'" style="width:'
-    +Math.max(pct,1.5)+'%"></i></div>'
-    +'<div class="db-grid">'
-    +'<div class="db-cell"><small>المستخدم</small><b>'+esc(fmtBytes(used))+'</b></div>'
-    +'<div class="db-cell"><small>المتبقي</small><b>'
-    +esc(fmtBytes(d.remaining_bytes!=null?d.remaining_bytes:Math.max(limit-used,0)))+'</b></div>'
-    +'<div class="db-cell"><small>أكبر مستهلك</small><b>'
-    +(big?esc(big.name)+' · '+esc(fmtBytes(big.bytes)):'—')+'</b></div>'
-    +'<div class="db-cell"><small>ملفات التخزين (هويات/صور)</small><b>'
-    +esc(fmtBytes(d.storage_bytes||0))+'</b></div>'
-    +'</div>'
+    +dbQuotaHtml('🗄️ قاعدة البيانات',used,limit,
+      '<div class="db-cell"><small>أكبر جدول</small><b>'
+      +(bigT?esc(bigT.name)+' · '+esc(fmtBytes(bigT.bytes)):'—')+'</b></div>')
+    +dbQuotaHtml('🖼️ التخزين (هويات/صور)',stUsed,stLimit,
+      '<div class="db-cell"><small>أكبر مجلد تخزين</small><b>'
+      +(bigS?esc(bigS.name)+' · '+esc(fmtBytes(bigS.bytes)):'—')+'</b></div>')
     +'<div class="db-actions"><button class="mini gold" data-db-manage>⚙️ إدارة / حذف القديم</button>'
     +'<button class="mini" data-db-refresh>↻ تحديث</button></div>'
     +'</div>';
@@ -3402,9 +3567,9 @@ function bulkReview(kind,type,decision,items,after){
   document.getElementById('bulkConfirm').onclick=async function(){
     this.disabled=true;this.textContent='⏳ جارٍ التنفيذ…';
     var ids=items.map(function(it){return pick(it,['id','row'])});
-    var rr=await apiNew('adminBulkDecide',{type:type,kind:type,decision:decision,
-      ids:ids,rows:ids,items:items.map(function(it){return {id:pick(it,['id','row']),row:pick(it,['row','id']),
-        username:it.username||'',amount:it.amount}})});
+    var kindMap={deposits:'deposit',withdrawals:'withdrawal',trades:'trade',codes:'code'};
+    var rr=await apiNew('adminBulkDecide',{kind:kindMap[type]||type,
+      decision:decision,approve:decision==='approve',ids:ids});
     if(rr&&rr.ok!==false){
       var succ=rr.succeeded!=null?rr.succeeded:items.length;
       var failN=rr.failed!=null?rr.failed:0;
@@ -3486,7 +3651,7 @@ async function renderUsers(v){
       var ban=b.dataset.banned==='1';var id=b.dataset.ban;
       if(!confirm(ban?('رفع الحظر عن @'+id+'؟'):('حظر حساب @'+id+'؟ لن يتمكن من استخدام المنصة حتى ترفع الحظر.')))return;
       b.disabled=true;b.textContent='جارٍ التنفيذ…';
-      try{var rr=await api('adminSetBan',{identifier:id,banned:!ban});
+      try{var rr=await api('adminSetBan',{username:id,banned:!ban});
         if(rr&&rr.ok!==false){toast(ban?'✅ تم رفع الحظر':'🚫 تم حظر الحساب');invalidateCache('adminDashboard');invalidateCache('adminUsers');await load(true)}
         else{toast((rr&&rr.message)||'تعذّر التنفيذ',1);b.disabled=false}
       }catch(e){toast('تعذّر الاتصال بالخادم',1);b.disabled=false}}});
@@ -3555,8 +3720,9 @@ async function renderTx(v,dep,embedded){
         ?('تأكيد الاعتماد بمبلغ '+amt+'؟ سيصل المستخدم إشعار بهذا المبلغ.')
         :'تأكيد الرفض؟'))return;
       b.disabled=true;var old=b.textContent;b.textContent='جارٍ التنفيذ…';
-      try{var rr=await api(decide,{row:Number(b.dataset.row),id:b.dataset.row,decision:b.dataset.d,
-        amount:b.dataset.d==='approve'?amt:undefined});
+      try{var rr=await api(decide,{id:b.dataset.row,decision:b.dataset.d,
+        approve:b.dataset.d==='approve',
+        approvedAmount:b.dataset.d==='approve'?amt:undefined});
         if(rr&&rr.ok!==false){toast('✅ تم التنفيذ');invalidateCache(action);invalidateCache('adminDashboard');await load(true)}
         else{toast((rr&&rr.message)||'تعذّر التنفيذ',1);b.disabled=false;b.textContent=old}
       }catch(e){toast('تعذّر الاتصال بالخادم',1);b.disabled=false;b.textContent=old}}});
@@ -3638,7 +3804,7 @@ async function renderTrades(v,embedded){
       var btns=list.querySelectorAll('[data-trade="'+b.dataset.trade+'"]');
       btns.forEach(function(x){x.disabled=true});
       var old=b.textContent;b.textContent='⏳ جارٍ التنفيذ…';
-      try{var rr=await api('adminDecideTrade',{id:it.id,decision:d});
+      try{var rr=await api('adminDecideTrade',{id:it.id,decision:d,approve:d==='approve'});
         if(rr&&rr.ok!==false){toast(d==='approve'?'تم اعتماد الصفقة':'تم رفض الصفقة');
           invalidateCache('adminTrades');invalidateCache('adminDashboard');await load(true)}
         else{toast((rr&&rr.message)||'تعذّر التنفيذ',1);btns.forEach(function(x){x.disabled=false});b.textContent=old}
@@ -3700,9 +3866,9 @@ function openSupportTicket(t){
     var reply=document.getElementById('supReply').value.trim();
     if(action==='reply'&&!reply){toast('اكتب الرد أولاً',1);return}
     var id=pick(t,['id','ticketId','row']);
-    var rr=await apiNew('adminSupportReply',{id:id,ticketId:id,row:id,
-      username:t.username||'',email:t.email||'',reply:reply,message:reply,
-      action:action,status:status});
+    var srvStatus=status==='replied'?'answered':status==='waiting'?'open':status;
+    var rr=await apiNew('adminSupportReply',{ticketId:id,id:id,
+      message:reply,status:srvStatus});
     if(rr&&rr.ok!==false){
       toast(action==='reply'?'📩 تم إرسال الرد ✅':action==='close'?'🔒 تم إغلاق التذكرة':'🔓 تمت إعادة فتح التذكرة');
       closeModal();listState.support.loaded=false;
@@ -3757,7 +3923,8 @@ async function renderSupport(v){
   async function load(reset,keep){
     if(reset){if(!keep)st.items=[];st.offset=0;if(!keep)st.fetchKey=''}
     if(!st.items.length)document.getElementById(kind+'-list').innerHTML=skeletonHtml(3);
-    await fetchPage(kind,'adminSupportTickets',{query:st.query,status:st.status,from:st.from,to:st.to,sort:st.sort},['items','tickets']);
+    var srvSt={all:'',new:'open',waiting:'open',replied:'answered',closed:'closed'}[st.status];
+    await fetchPage(kind,'adminSupportTickets',{query:st.query,status:srvSt!=null?srvSt:st.status,from:st.from,to:st.to,sort:st.sort},['items','tickets']);
     draw();
   }
   bindToolbar(kind,function(){load(true)},draw);
@@ -3867,7 +4034,7 @@ async function renderKyc(v){
       +'<br>📅 قُدّم: '+esc(fmtDate(dateOf(it)))
       +(pick(it,['country'])?' · 🌍 '+esc(it.country):'')
       +(pick(it,['documentType','docType','idType'])?' · 🪪 '+esc(pick(it,['documentType','docType','idType'])):'')
-      +(pick(it,['reason','rejectionReason','note'])?'<br>📝 '+esc(pick(it,['reason','rejectionReason','note'])):'')
+      +(pick(it,['verification_reject_reason','reason','rejectionReason','note'])?'<br>📝 سبب الرفض: '+esc(pick(it,['verification_reject_reason','reason','rejectionReason','note'])):'')
       +'</div>'
       +((it.hasFrontImage===false&&it.hasBackImage===false&&!imgs.length)
         ?'<div class="notice" style="margin-top:11px">🖼️ لا صور مستندات مرفقة بهذا الطلب.</div>'
@@ -3887,9 +4054,9 @@ async function renderKyc(v){
       else if(!confirm('اعتماد تحقق @'+(it.username||'')+'؟'))return;
       b.disabled=true;var old=b.textContent;b.textContent='⏳ جارٍ التنفيذ…';
       var id=pick(it,['id','row','uid']);
-      var rr=await apiNew('adminKycDecide',{id:id,row:pick(it,['row','id']),uid:it.uid||'',
-        identifier:userIdent(it)||'',username:it.username||'',email:it.email||'',
-        decision:d,status:d==='approve'?'approved':'rejected',reason:reason.trim()});
+      var rr=await apiNew('adminKycDecide',{uid:it.uid||'',
+        username:it.username||'',decision:d,approve:d==='approve',
+        reason:reason.trim()});
       if(rr&&rr.ok!==false){toast(d==='approve'?'✅ تم اعتماد التحقق':'❌ تم رفض التحقق مع السبب');
         invalidateCache('adminUsers');invalidateCache('adminKycList');invalidateCache('adminDashboard');listState.users.loaded=false;await load(true)}
       else{toast((rr&&rr.message)||'تعذّر التنفيذ',1);b.disabled=false;b.textContent=old}}});
@@ -3898,7 +4065,8 @@ async function renderKyc(v){
   async function load(reset,keep){
     if(reset){if(!keep)st.items=[];st.offset=0;if(!keep)st.fetchKey=''}
     if(!st.items.length)document.getElementById(kind+'-list').innerHTML=skeletonHtml(3);
-    await fetchPage(kind,'adminKycList',{query:st.query,status:st.status,from:st.from,to:st.to,sort:st.sort},['items','users','requests','kyc']);
+    var srvStatus=st.status==='none'?'unverified':(st.status==='all'?'':st.status);
+    await fetchPage(kind,'adminKycList',{query:st.query,status:srvStatus,from:st.from,to:st.to,sort:st.sort},['items','users','requests','kyc']);
     draw();
   }
   bindToolbar(kind,function(){load(true)},draw);
@@ -4035,7 +4203,7 @@ async function renderPlans(v){
 /* ===== referrals ===== */
 async function renderReferrals(v){
   var kind='referrals',st=listState.referrals,fr=forceRefresh,filtered=[],_tok=renderSeq;
-  v.innerHTML=pageHead('🎁 الإحالة','أكبر الداعين ومستويات الفريق والنشطون والمكافآت وسجل الإحالات.')
+  v.innerHTML=pageHead('🎁 الإحالة','ربح الداعي المباشر 20% من أرباح المدعو (أكواد وخطط) دون خصم من أرباح المدعو — بانتظار موافقتك، والمبلغ قابل للتعديل.')
   +toolbarHtml(kind,{searchPh:'بحث بالداعي أو المدعو أو كود الإحالة',statuses:[]});
   function draw(){
     if(_tok!==renderSeq)return; /* stale render: tab already switched */
@@ -4072,8 +4240,8 @@ async function renderReferrals(v){
     +'<div class="summary-bar"><span>سجل الإحالات — الظاهر <b>'+shown.length+'</b> من المفلتر <b>'+filtered.length+'</b>'
     +(st.total!=null?' · الإجمالي <b>'+st.total+'</b>':'')+'</span></div>';
     document.getElementById(kind+'-list').innerHTML=shown.map(function(it){
-      var referrer=pick(it,['referrer','inviter','sponsor','username']);
-      var invited=pick(it,['invited','invitedUsername','member','referred','newUser']);
+      var referrer=pick(it,['referrerUsername','referrer','inviter','sponsor']);
+      var invited=pick(it,['memberUsername','invited','invitedUsername','member','referred','newUser']);
       var isPersonRow=!invited&&(pick(it,['level1','l1','directCount'])!=null);
       return '<div class="item"><div class="top">'
       +(isPersonRow?userLink(it,'@'+(referrer||'—'))
@@ -4086,9 +4254,36 @@ async function renderReferrals(v){
       +' · مستوى2: '+esc(pick(it,['level2','l2','indirectCount'])||0)
       +' · ✅ نشطون: '+esc(pick(it,['active','activeCount','activeMembers'])||0)
       +(pick(it,['level'])?' · المستوى '+esc(it.level):'')
-      +(pick(it,['status'])?' · '+esc(it.status):'')
-      +'<br>📅 '+esc(fmtDate(dateOf(it)))+'</div></div>'}).join('')
+      +(pick(it,['sourceKind','source_kind'])?' · المصدر: '+esc(pick(it,['sourceKind','source_kind'])==='sync_code'?'ربح كود — 20% للداعي':pick(it,['sourceKind','source_kind'])==='plan_profit'?'ربح خطة — 20% للداعي':pick(it,['sourceKind','source_kind'])==='deposit'?'أول إيداع':pick(it,['sourceKind','source_kind'])):'')
+      +(pick(it,['baseAmount','base_amount'])!=null?' · الأساس: '+esc(money(pick(it,['baseAmount','base_amount']))):'')
+      +(pick(it,['status'])?' · '+esc(it.status==='pending'?'⏳ بانتظار موافقتك':it.status==='approved'?'✅ موافق عليها':it.status==='rejected'?'❌ مرفوضة':it.status):'')
+      +'<br>📅 '+esc(fmtDate(dateOf(it)))+'</div>'
+      +(it.status==='pending'&&it.id?'<div class="actions"><button class="approve" data-ref-approve="'+esc(it.id)+'" data-ref-amount="'+esc(pick(it,['rewardAmount','amount','rewards'])||0)+'">✅ موافقة على ربح الداعي</button><button class="reject" data-ref-reject="'+esc(it.id)+'">❌ رفض</button></div>':'')
+      +'</div>'}).join('')
       ||emptyHtml('🎁','لا سجلات إحالة مطابقة');
+    document.querySelectorAll('[data-ref-approve]').forEach(function(btn){
+      btn.onclick=async function(){
+        var cur=btn.getAttribute('data-ref-amount')||'0';
+        var val=prompt('مبلغ ربح الداعي المعتمد (USDT) — عدّله إن أردت:',cur);
+        if(val===null)return;
+        var amt=Number(val);
+        if(!isFinite(amt)||amt<0){toast('أدخل مبلغاً صحيحاً',1);return}
+        if(!confirm('الموافقة على ربح الداعي بمبلغ '+amt+' USDT؟'))return;
+        btn.disabled=true;
+        var r=await apiNew('adminReferrals',{op:'decide',id:btn.getAttribute('data-ref-approve'),approve:true,approvedAmount:amt});
+        if(r&&r.ok!==false){toast('✅ تمت الموافقة وصُرف ربح الداعي');invalidateCache('adminReferrals');st.loaded=0;load(true)}
+        else{toast((r&&r.message)||'تعذّرت الموافقة',1);btn.disabled=false}
+      }});
+    document.querySelectorAll('[data-ref-reject]').forEach(function(btn){
+      btn.onclick=async function(){
+        var reason=prompt('سبب رفض ربح الداعي (اختياري):','');
+        if(reason===null)return;
+        if(!confirm('رفض ربح الداعي؟'))return;
+        btn.disabled=true;
+        var r=await apiNew('adminReferrals',{op:'decide',id:btn.getAttribute('data-ref-reject'),approve:false,rejectionReason:reason});
+        if(r&&r.ok!==false){toast('❌ تم رفض ربح الداعي');invalidateCache('adminReferrals');st.loaded=0;load(true)}
+        else{toast((r&&r.message)||'تعذّر الرفض',1);btn.disabled=false}
+      }});
     updateMoreBtn(kind,filtered.length,async function(fetch){if(fetch)await load(false);else draw()});
   }
   async function load(reset,keep){
@@ -4145,7 +4340,8 @@ async function renderAudit(v){
 
 /* ===== push: segments, custom templates, scheduled edit/duplicate ===== */
 var SEGMENTS=[['all','📣 الكل'],['verified','🛡️ موثّقون KYC'],['unverified','⚪ غير موثّقين'],
-  ['activePlan','📈 خطة نشطة'],['new7','🆕 جدد 7 أيام'],['balanceOver','💰 رصيد أعلى من…']];
+  ['withBalance','💰 لديهم رصيد'],['noBalance','🪙 بلا رصيد'],['banned','🚫 محظورون']];
+function vxSegment(seg){return seg==='balanceOver'?'withBalance':(seg||'all')}
 function segmentLabel(seg){for(var i=0;i<SEGMENTS.length;i++)if(SEGMENTS[i][0]===seg)return SEGMENTS[i][1];return seg||'الكل'}
 function toLocalInput(d){var x=new Date(d);if(isNaN(x.getTime()))x=new Date(Date.now()+86400000);
   return new Date(x.getTime()-x.getTimezoneOffset()*60000).toISOString().slice(0,16)}
@@ -4176,8 +4372,7 @@ function schedFormHtml(it,whenVal,head,sub,btnLabel){
   +'<label class="fl">📅 تاريخ ووقت الإرسال</label><input type="datetime-local" id="sfWhen" value="'+esc(whenVal)+'">'
   +'<label class="fl">🎯 الشريحة</label><select id="sfSegment">'
   +SEGMENTS.map(function(sg){return '<option value="'+sg[0]+'"'+(seg===sg[0]?' selected':'')+'>'+sg[1]+'</option>'}).join('')
-  +'</select><label class="fl">💰 حد الرصيد الأدنى (لشريحة الرصيد)</label>'
-  +'<input id="sfMin" type="number" min="0" step="any" inputmode="decimal" value="'+esc(it.minBalance||'')+'" placeholder="مثال: 100">'
+  +'</select>'
   +'<label class="fl">👤 مستخدم محدد (اتركه فارغاً للشريحة)</label>'
   +'<input id="sfIdent" value="'+esc(it.identifier||((it.emails||[])[0]||''))+'" placeholder="اسم المستخدم أو البريد">'
   +'<div class="actions"><button class="approve" id="sfSave">'+btnLabel+'</button>'
@@ -4188,7 +4383,6 @@ function readSchedForm(){
   return {title:document.getElementById('sfTitle').value.trim(),
     body:document.getElementById('sfBody').value.trim(),when:when,
     segment:document.getElementById('sfSegment').value,
-    minBalance:document.getElementById('sfMin').value.trim(),
     identifier:document.getElementById('sfIdent').value.trim()};
 }
 function bindSchedList(){
@@ -4213,10 +4407,9 @@ function bindSchedList(){
       if(isNaN(f.when.getTime())||f.when.getTime()<=Date.now()){toast('اختر وقتاً في المستقبل ⏰',1);return}
       this.disabled=true;this.textContent='⏳ جارٍ الحفظ…';
       var id=it.id!=null?it.id:it.row;var iso=f.when.toISOString();
-      var rr=await apiNew('adminUpdateScheduledPush',{id:id,row:id,title:f.title,body:f.body,
-        target:f.identifier?'users':'segment',segment:f.segment,
-        minBalance:f.minBalance===''?0:Number(f.minBalance),identifier:f.identifier,
-        scheduledAt:iso,sendAt:iso});
+      var rr=await apiNew('adminUpdateScheduledPush',{id:id,title:f.title,body:f.body,
+        target:f.identifier?{username:f.identifier}:{segment:vxSegment(f.segment)},
+        sendAt:iso});
       if(rr&&rr.ok!==false){toast('✏️ تم تعديل الإشعار المجدول ✅');closeModal();await loadScheduled()}
       else{toast((rr&&rr.message)||'تعذّر التعديل',1);this.disabled=false;this.textContent='💾 حفظ التعديل'}}}});
   document.querySelectorAll('[data-sched-dup]').forEach(function(b){b.onclick=function(){
@@ -4232,13 +4425,8 @@ function bindSchedList(){
       this.disabled=true;this.textContent='⏳ جارٍ الجدولة…';
       var iso=f.when.toISOString();
       var rr=await apiNew('adminSchedulePush',{title:f.title,body:f.body,
-        titleEn:it.titleEn||'',bodyEn:it.bodyEn||'',
-        target:f.identifier?'users':(f.segment==='all'?'all':'segment'),segment:f.segment,
-        minBalance:f.minBalance===''?0:Number(f.minBalance),identifier:f.identifier,
-        type:it.type||'announcement',screen:it.screen||'home',
-        priority:it.priority||'normal',silent:!!it.silent,
-        expiresAt:it.expiresAt||'',campaign:it.campaign||'',
-        scheduledAt:iso,sendAt:iso});
+        target:f.identifier?{username:f.identifier}:{segment:vxSegment(f.segment)},
+        sendAt:iso});
       if(rr&&rr.ok!==false){toast('📄 تم تكرار الإشعار وجدولته ✅');closeModal();await loadScheduled()}
       else{toast((rr&&rr.message)||'تعذّر التكرار',1);this.disabled=false;this.textContent='⏰ جدولة النسخة'}}}});
 }
@@ -4249,8 +4437,14 @@ function localTpls(){try{var x=JSON.parse(localStorage.getItem('vxAdminPushTempl
 function mirrorTpls(){try{localStorage.setItem('vxAdminPushTemplates',JSON.stringify(customTpls||[]))}catch(e){}}
 async function saveCustomTpls(){
   mirrorTpls();
-  var rr=await apiNew('adminSavePushTemplates',{templates:customTpls});
-  if(rr&&rr.ok!==false){toast('💾 تم حفظ القوالب على الخادم ✅');return true}
+  var rr=await apiNew('adminSavePushTemplates',{templates:(customTpls||[]).map(
+    function(t){return{name:t.name,title_ar:t.title,body_ar:t.body}})});
+  if(rr&&rr.ok!==false){
+    toast('💾 تم حفظ القوالب على الخادم ✅');
+    var lr=await apiNew('adminPushTemplates',{});
+    var arr=lr&&lr.ok!==false?extractItems(lr,['templates','items','list']):null;
+    if(arr){customTpls=arr;mirrorTpls();renderCustomTpls()}
+    return true}
   toast('💾 حُفظت القوالب محلياً على هذا الجهاز (الخادم لم يقبلها بعد)',1);return false;
 }
 function renderCustomTpls(){
@@ -4286,9 +4480,14 @@ function renderCustomTpls(){
   box.querySelectorAll('[data-ctpl-edit]').forEach(function(b){
     b.onclick=function(){editCustomTpl(Number(b.dataset.ctplEdit))}});
   box.querySelectorAll('[data-ctpl-del]').forEach(function(b){b.onclick=async function(){
-    var i=Number(b.dataset.ctplDel);
-    if(!confirm('حذف قالب «'+(customTpls[i].name||'')+'»؟'))return;
-    customTpls.splice(i,1);renderCustomTpls();await saveCustomTpls()}});
+    var i=Number(b.dataset.ctplDel);var tpl=customTpls[i];
+    if(!confirm('حذف قالب «'+(tpl.name||'')+'»؟'))return;
+    if(tpl.id&&/^[0-9a-f-]{36}$/i.test(String(tpl.id))){
+      var rr=await apiNew('adminSavePushTemplates',{op:'delete',id:tpl.id});
+      if(!rr||rr.ok===false){toast((rr&&rr.message)||'تعذّر حذف القالب',1);return}
+    }
+    customTpls.splice(i,1);mirrorTpls();renderCustomTpls();
+    toast('🗑️ تم حذف القالب')}});
 }
 function editCustomTpl(idx){
   var t=idx>=0?customTpls[idx]:{icon:'⭐',name:'',title:'',body:''};
@@ -4329,9 +4528,8 @@ async function renderPush(v){
     +'<p class="hsub">تنطبق على الإرسال الفوري والجدولة عند اختيار «إرسال للكل». عاين العدد قبل الإرسال.</p>'
     +'<div class="seg-chips" id="segmentChips">'
     +SEGMENTS.map(function(sg){return '<button class="chip'+(compose.segment===sg[0]?' on':'')+'" data-segment="'+sg[0]+'">'+sg[1]+'</button>'}).join('')
-    +'</div><div id="minBalanceRow" class="'+(compose.segment==='balanceOver'?'':'hidden')+'">'
-    +'<label class="fl">💰 الرصيد أعلى من (USDT)</label>'
-    +'<input id="minBalance" type="number" min="0" step="any" inputmode="decimal" placeholder="مثال: 100" value="'+esc(compose.minBalance||'')+'"></div>'
+    +'</div><div id="minBalanceRow" class="'+(compose.segment==='withBalance'?'':'hidden')+'">'
+    +'<div class="db-note">الشريحة تشمل كل من لديه رصيد أكبر من صفر — حد مبلغ محدد غير متاح على الخادم.</div></div>'
     +'<button class="btn ghost" id="segmentPreviewBtn">👁️ معاينة عدد المستلمين</button>'
     +'<div id="segmentPreviewBox"></div></div>');
   var tplList=document.getElementById('tplList');
@@ -4345,15 +4543,14 @@ async function renderPush(v){
     if(compose.target==='user'){showPreview('👤 وضع «مستخدم محدد» مفعّل — الشريحة لا تنطبق.',1);return null}
     var btn=document.getElementById('segmentPreviewBtn');
     if(btn){btn.disabled=true;btn.textContent='⏳ جارٍ حساب العدد…'}
-    var rr=await apiNew('adminSegmentPreview',{segment:compose.segment,
-      minBalance:compose.minBalance===''?0:Number(compose.minBalance),target:compose.segment});
+    var rr=await apiNew('adminSegmentPreview',{segment:vxSegment(compose.segment)});
     if(btn){btn.disabled=false;btn.textContent='👁️ معاينة عدد المستلمين'}
     if(rr&&rr.ok!==false){
       var count=pick(rr,['count','recipients','devices','users','total','audience']);
       compose.segmentCount=count!=null?Number(count):null;
       compose.segmentKey=segKey();
       showPreview('🎯 شريحة «'+esc(segmentLabel(compose.segment))+'»'
-        +(compose.segment==='balanceOver'?' (رصيد > '+esc(compose.minBalance||0)+' USDT)':'')
+        +''
         +': <b>'+(compose.segmentCount!=null?compose.segmentCount:'—')+'</b> مستلم'
         +(pick(rr,['devices'])!=null?' ('+esc(pick(rr,['recipientUsers','users','recipients']))+' مستخدم · '+esc(rr.devices)+' جهاز)':''));
       return compose.segmentCount;
@@ -4366,7 +4563,8 @@ async function renderPush(v){
     b.onclick=function(){compose.segment=b.dataset.segment;compose.segmentCount=null;compose.segmentKey='';
       document.querySelectorAll('#segmentChips [data-segment]').forEach(function(x){
         x.classList.toggle('on',x===b)});
-      document.getElementById('minBalanceRow').classList.toggle('hidden',compose.segment!=='balanceOver');
+      var mbr=document.getElementById('minBalanceRow');
+      if(mbr)mbr.classList.toggle('hidden',compose.segment!=='withBalance');
       previewSegment()}});
   var mb=document.getElementById('minBalance');
   if(mb)mb.oninput=function(){compose.minBalance=mb.value.trim();
@@ -4392,8 +4590,6 @@ async function renderPush(v){
     if(!title||!body){toast('اكتب العنوان والنص أولاً',1);return}
     var toUser=compose.target==='user';var id=ident.value.trim();
     if(toUser&&!id){toast('حدّد المستخدم أولاً',1);return}
-    if(!toUser&&compose.segment==='balanceOver'&&(compose.minBalance===''||isNaN(Number(compose.minBalance)))){
-      toast('أدخل حد الرصيد الأدنى أولاً 💰',1);return}
     var countNote='';
     if(!toUser){
       if(compose.segmentKey!==segKey()||compose.segmentCount==null)await previewSegment();
@@ -4408,11 +4604,10 @@ async function renderPush(v){
     this.disabled=true;this.textContent='⏳ جارٍ الإرسال…';
     try{
       var rr;
-      if(toUser)rr=await api('adminSendToUser',Object.assign({identifier:id,title:title,body:body},window.composePro||{}));
+      if(toUser)rr=await api('adminSendToUser',Object.assign({username:id,title:title,body:body},window.composePro||{}));
       else{
         rr=await apiNew('adminSendPush',Object.assign({title:title,body:body,
-          target:compose.segment==='all'?'all':'segment',segment:compose.segment,
-          minBalance:compose.minBalance===''?0:Number(compose.minBalance)},window.composePro||{}));
+          segment:vxSegment(compose.segment)},window.composePro||{}));
         if(rr&&rr.ok===false&&rr.unsupported&&compose.segment==='all'){
           rr=await api('adminBroadcast',{title:title,body:body});
         }
@@ -4445,14 +4640,12 @@ async function renderPush(v){
     this.disabled=true;this.textContent='⏳ جارٍ الجدولة…';
     try{var iso=when.toISOString();
       var payload=Object.assign({title:title,body:body,
-        target:toUser?'users':(compose.segment==='all'?'all':'segment'),
-        segment:toUser?'':compose.segment,
-        minBalance:compose.minBalance===''?0:Number(compose.minBalance),
-        identifier:toUser?id:'',scheduledAt:iso,sendAt:iso},window.composePro||{});
+        target:toUser?{username:id}:{segment:vxSegment(compose.segment)},
+        sendAt:iso},window.composePro||{});
       var rr=await apiNew('adminSchedulePush',payload);
       if(rr&&rr.ok===false&&rr.unsupported&&compose.segment==='all'&&!toUser){
-        rr=await api('adminSchedulePush',{title:title,body:body,target:'all',
-          identifier:'',scheduledAt:iso,sendAt:iso});
+        rr=await api('adminSchedulePush',{title:title,body:body,
+          target:{segment:'all'},sendAt:iso});
       }
       if(rr&&rr.ok!==false){toast('⏰ تمت جدولة الإشعار ✅');schedAt='';schedInput.value='';await loadScheduled()}
       else toast((rr&&rr.message)||'تعذّرت الجدولة',1);
@@ -4892,137 +5085,59 @@ function drawCodes(load){
 var analyticsData=null,analyticsPeriod=90;
 async function renderAnalytics(v){
   var token=renderSeq;
-  v.innerHTML=pageHead('📊 التحليلات','قمع واحتفاظ ومقارنة فترات وساعات ذروة — تُحسب عند فتح الصفحة فقط.')
-    +'<div class="seg" id="analyticsPeriod">'
-    +[30,90,365].map(function(d){return '<button data-days="'+d+'" class="'+(analyticsPeriod===d?'on':'')+'">آخر '+d+' يوماً</button>'}).join('')
-    +'</div><div id="analyticsBox">'+skeletonHtml(4)+'</div>';
-  v.querySelectorAll('#analyticsPeriod button').forEach(function(b){
-    b.onclick=function(){analyticsPeriod=Number(b.dataset.days);analyticsData=null;render()}});
-  var r=await apiNew('adminAnalytics',{periodDays:analyticsPeriod,peakDays:28});
+  v.innerHTML=pageHead('📊 التحليلات','أرقام حقيقية من قاعدة البيانات. قمع التحويل والاحتفاظ وساعات الذروة غير متاحة على الخادم حالياً.')
+    +'<div id="analyticsBox">'+skeletonHtml(4)+'</div>';
+  var r=await apiNew('adminAnalytics',{});
   if(token!==renderSeq||tab!=='analytics')return;
   var box=document.getElementById('analyticsBox');if(!box)return;
   if(!r||r.ok===false){box.innerHTML='<div class="notice bad">'+esc((r&&r.message)||'تعذّر تحميل التحليلات')+'</div>'
     +'<button class="btn ghost" data-refresh-page>إعادة المحاولة</button>';return}
   analyticsData=r;
-  var stages=(r.funnel&&r.funnel.stages)||[];
-  var maxStage=Math.max.apply(null,stages.map(function(s){return s.count}).concat([1]));
-  var funnel='<div class="panel"><h3>🧭 قمع التحويل — آخر '+r.periodDays+' يوماً</h3>'
-    +'<p class="hsub">مجموعة التسجيل: '+((r.funnel||{}).cohort||0)+' مستخدم. '+esc((r.funnel||{}).note||'')+'</p>'
-    +stages.map(function(s){return barRow(esc(s.label),s.count,maxStage,
-      ' · '+(s.fromStart==null?'—':s.fromStart+'%')+' من التسجيل'
-      +(s.lostFromPrevious?' · فاقد '+s.lostFromPrevious:''))}).join('')+'</div>';
-  var retention='<div class="panel"><h3>🔁 الاحتفاظ بنشاط المعاملات</h3>'
-    +'<p class="hsub">'+esc((r.retention||{}).note||'')+'</p>'
-    +((r.retention||{}).items||[]).map(function(x){
-      return '<div class="mini-row"><span>بعد '+x.days+' يوماً</span><b>'
-        +(x.denominator?x.exactPercent+'% دقيق · '+x.rollingPercent+'% تراكمي':'غير ناضج بعد')
-        +'</b><span class="muted">المقام '+x.denominator+' · غير ناضج '+x.immature+'</span></div>'}).join('')
-    +'</div>';
-  function changeText(ch,isMoney){
-    if(!ch)return '—';
-    var arrow=ch.delta>0?'▲':ch.delta<0?'▼':'■';
-    return arrow+' '+(isMoney?money(ch.current):ch.current)
-      +' (كان '+(isMoney?money(ch.previous):ch.previous)
-      +(ch.deltaPercent!=null?' · '+(ch.deltaPercent>0?'+':'')+ch.deltaPercent+'%':'')+')';
+  var st=r.stats||r.analytics||{};
+  function row(label,val){return '<div class="mini-row"><span>'+label+'</span><b>'
+    +esc(val==null?'—':val)+'</b></div>'}
+  function statusRows(obj){
+    var bs=(obj&&obj.byStatus)||{};
+    return Object.keys(bs).map(function(k){
+      return row('· '+k,bs[k])}).join('')||row('· لا بيانات',null);
   }
-  var compare=(r.comparisons||[]).map(function(c){
-    var m=c.metrics||{};
-    return foldSection('📅 '+esc(c.label),(c.alerts&&c.alerts.length?'تنبيه تغيّر':''),
-      (c.alerts||[]).map(function(a){return '<div class="notice warn">⚠️ '+esc(a)+'</div>'}).join('')
-      +'<div class="mini-row"><span>مستخدمون جدد</span><b>'+esc(changeText(m.users))+'</b></div>'
-      +'<div class="mini-row"><span>إيداعات مكتملة</span><b>'+esc(changeText(m.deposits&&m.deposits.amount,1))+'</b></div>'
-      +'<div class="mini-row"><span>سحوبات معتمدة</span><b>'+esc(changeText(m.withdrawals&&m.withdrawals.amount,1))+'</b></div>'
-      +'<div class="mini-row"><span>صافي التدفق</span><b>'+esc(changeText(m.netFlow,1))+'</b></div>'
-      +'<div class="mini-row"><span>تذاكر دعم</span><b>'+esc(changeText(m.support))+'</b></div>'
-      +'<div class="mini-row"><span>خطط بدأت</span><b>'+esc(changeText(m.plans))+'</b></div>',
-      c.key==='week');
-  }).join('');
-  var peak=r.peak||{},heat=peak.heatmap||[];
-  var dayNames=['الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت','الأحد'];
-  var maxHeat=1;heat.forEach(function(row){row.forEach(function(n){if(n>maxHeat)maxHeat=n})});
-  var heatHtml='<div class="heat-wrap"><table class="heat"><thead><tr><th></th>'
-    +Array.from({length:24},function(_,h){return '<th>'+h+'</th>'}).join('')+'</tr></thead><tbody>'
-    +heat.map(function(row,wd){return '<tr><th>'+dayNames[wd]+'</th>'
-      +row.map(function(n){var a=n?0.15+0.85*n/maxHeat:0;
-        return '<td title="'+dayNames[wd]+' '+n+'" style="background:rgba(245,197,24,'+a+')">'+(n||'')+'</td>'}).join('')
-      +'</tr>'}).join('')+'</tbody></table></div>'
-    +'<p class="hsub">'+esc(peak.note||'')+'</p>'
-    +'<h4>أفضل أوقات المتابعة/الإشعار</h4>'
-    +((peak.bestSlots||[]).filter(function(s){return s.count>0}).map(function(s){
-      return '<div class="mini-row"><span>'+dayNames[s.weekday-1]+' · '+String(s.hour).padStart(2,'0')+':00</span><b>'+s.count+' حدث</b></div>'}).join('')||'<div class="muted">لا أحداث كافية بعد لتحديد ذروة.</div>');
-  box.innerHTML=foldSection('🧭 القمع والاحتفاظ','أين يتوقف المستخدمون وكم يعودون',funnel+retention,false)
-    +foldSection('📅 مقارنة الفترات','اليوم والأسبوع والشهر مقابل السابق',compare,false)
-    +foldSection('🕐 ساعات الذروة','يوم × ساعة بتوقيت دمشق',heatHtml,false);
+  box.innerHTML='<div class="panel"><h3>👥 المستخدمون</h3>'
+    +row('الإجمالي',st.users)+row('موثّقون KYC',st.verified)
+    +row('محظورون',st.banned)+row('مجموع الأرصدة',money(st.totalBalance||0))+'</div>'
+    +'<div class="panel"><h3>📥 الإيداعات</h3>'+row('العدد',(st.deposits||{}).count)
+    +row('المبلغ المعتمد',money((st.deposits||{}).approvedTotal||0))
+    +statusRows(st.deposits)+'</div>'
+    +'<div class="panel"><h3>📤 السحوبات</h3>'+row('العدد',(st.withdrawals||{}).count)
+    +row('المبلغ المعتمد',money((st.withdrawals||{}).approvedTotal||0))
+    +statusRows(st.withdrawals)+'</div>'
+    +'<div class="panel"><h3>💹 أكواد التداول والخطط</h3>'
+    +row('أكواد',(st.codes||{}).count)+row('مكافآت الأكواد',money((st.codes||{}).rewards||0))
+    +row('خطط',(st.plans||{}).count)
+    +row('رأس مال الخطط النشطة',money((st.plans||{}).capital||0))
+    +row('ربح يومي مستحق',money((st.plans||{}).dailyProfit||0))+'</div>'
+    +'<div class="panel"><h3>🎫 الدعم</h3>'+row('تذاكر',(st.support||{}).count)
+    +statusRows(st.support)+'</div>'
+    +'<div class="notice">🧭 قمع التحويل والاحتفاظ ومقارنة الفترات وساعات الذروة غير متاحة على الخادم حالياً — لن تُعرض أرقام وهمية بدلاً منها.</div>';
 }
 
 /* ----- campaigns ----- */
 async function renderCampaigns(v){
   var token=renderSeq;
-  v.innerHTML=pageHead('🚀 حملات التنشيط','قوائم جاهزة حسب السلوك، مع معاينة ومنع تكرار حديث وإرسال أو جدولة.')
+  v.innerHTML=pageHead('🚀 حملات التنشيط','إرسال الحملات الجاهزة غير متاح على الخادم حالياً — هنا سجل الحملات المُرسلة سابقاً فقط.')
     +'<div id="campaignBox">'+skeletonHtml(3)+'</div>';
-  var r=await apiNew('adminCampaigns',{op:'list'});
+  var r=await apiNew('adminCampaigns',{});
   if(token!==renderSeq||tab!=='campaigns')return;
   var box=document.getElementById('campaignBox');if(!box)return;
-  if(!r||r.ok===false){box.innerHTML='<div class="notice bad">'+esc((r&&r.message)||'تعذّر تحميل الحملات')+'</div>';return}
-  box.innerHTML=(r.items||[]).map(function(c,i){
-    return '<details class="fold campaign-card" data-campaign="'+esc(c.key)+'">'
-      +'<summary><span>'+esc(c.label)+'</span><small>'+c.eligible+' مؤهل من '+c.recipients+'</small><i>⌄</i></summary>'
-      +'<div class="fold-body">'
-      +'<div class="top"><h3>'+esc(c.label)+'</h3><span class="badge gold">'+c.eligible+' مؤهل</span></div>'
-      +'<p class="hsub">إجمالي الشريحة '+c.recipients+' · تواصل حديث مستبعد '+c.recentlyContacted
-      +(c.sample&&c.sample.length?'<br>عيّنة: '+esc(c.sample.slice(0,8).join('، ')):'')+'</p>'
-      +'<label class="fl">العنوان</label><input class="camp-title" value="'+esc(c.title)+'">'
-      +'<label class="fl">النص — يدعم {name}</label><textarea class="camp-body" rows="3">'+esc(c.body)+'</textarea>'
-      +'<label class="fl">جدولة اختيارية</label><input class="camp-when" type="datetime-local">'
-      +'<div class="actions"><button class="approve" data-camp-send>إرسال الآن</button>'
-      +'<button class="mini gold" data-camp-schedule>جدولة</button>'
-      +'<button class="mini" data-camp-preview>معاينة دقيقة</button></div>'
-      +'<div class="camp-result"></div></div></details>'}).join('')
-    ||emptyHtml('🚀','لا حملات متاحة');
-  box.querySelectorAll('.campaign-card').forEach(function(card){
-    var key=card.dataset.campaign;
-    function payload(op){
-      var when=card.querySelector('.camp-when').value;
-      return{op:op,campaign:key,title:card.querySelector('.camp-title').value.trim(),
-        body:card.querySelector('.camp-body').value.trim(),
-        scheduledAt:when?new Date(when).toISOString():''};
-    }
-    card.querySelector('[data-camp-preview]').onclick=async function(){
-      var rr=await apiNew('adminCampaigns',payload('preview'));
-      card.querySelector('.camp-result').innerHTML='<div class="notice">'
-        +(rr&&rr.ok!==false?('المؤهلون '+rr.eligible+' · أجهزة '+rr.devices
-          +' · مستبعد حديثاً '+rr.recentlyContacted):esc((rr&&rr.message)||'تعذّرت المعاينة'))+'</div>';
-    };
-    card.querySelector('[data-camp-send]').onclick=async function(){
-      var p0=payload('preview');
-      if(!p0.title||!p0.body){toast('اكتب عنوان الحملة ونصها أولاً',1);return}
-      this.disabled=true;
-      var prev=await apiNew('adminCampaigns',p0);
-      this.disabled=false;
-      if(!prev||prev.ok===false||prev.eligible==null){toast('تعذّرت معاينة المؤهلين — لم يُرسل شيء',1);return}
-      if(!prev.eligible){toast('لا مستخدمين مؤهلين حالياً لهذه الحملة',1);return}
-      var count=prev.eligible;
-      if(!confirm('إرسال الحملة الآن إلى '+count+' مستخدم مؤهل؟'))return;
-      this.disabled=true;this.textContent='جارٍ الإرسال…';
-      var rr=await apiNew('adminCampaigns',payload('send'));
-      this.disabled=false;this.textContent='إرسال الآن';
-      toast(rr&&rr.ok!==false?('✅ أُرسلت الحملة إلى '+(rr.sent||0)+' جهاز')
-        :((rr&&rr.message)||'تعذّر إرسال الحملة'),!(rr&&rr.ok!==false));
-      if(rr&&rr.ok!==false)render();
-    };
-    card.querySelector('[data-camp-schedule]').onclick=async function(){
-      var p=payload('schedule');
-      if(!p.title||!p.body){toast('اكتب عنوان الحملة ونصها أولاً',1);return}
-      if(!p.scheduledAt){toast('اختر وقت الجدولة أولاً',1);return}
-      if(new Date(p.scheduledAt).getTime()<=Date.now()){toast('اختر وقت جدولة في المستقبل',1);return}
-      if(!confirm('جدولة هذه الحملة؟ ستُحل الشريحة وقت الإرسال مع استبعاد من تواصلنا معه حديثاً.'))return;
-      this.disabled=true;this.textContent='جارٍ الجدولة…';
-      var rr=await apiNew('adminCampaigns',p);
-      this.disabled=false;this.textContent='جدولة';
-      toast(rr&&rr.ok!==false?'⏰ تمت جدولة الحملة':((rr&&rr.message)||'تعذّرت الجدولة'),
-        !(rr&&rr.ok!==false));
-    };
-  });
+  if(!r||r.ok===false){box.innerHTML='<div class="notice bad">'+esc((r&&r.message)||'تعذّر تحميل سجل الحملات')+'</div>';return}
+  var items=r.campaigns||r.items||[];
+  box.innerHTML='<div class="notice">🚀 معاينة/إرسال/جدولة حملة جديدة غير متاحة على الخادم حالياً. للإرسال الآن استخدم مركز الإشعارات والشرائح.</div>'
+    +(items.length?items.map(function(c){
+      return '<div class="item"><div class="top"><b>'+esc(c.title||c.campaign||c.name||'حملة')+'</b>'
+      +'<span class="badge gold">'+esc(fmtDate(c.created_at||c.createdAt))+'</span></div>'
+      +'<div class="muted">'+esc(c.body||'')
+      +((c.sent!=null||c.recipients!=null)?'<br>أُرسلت إلى '+esc(c.sent!=null?c.sent:c.recipients):'')
+      +'</div></div>'}).join('')
+    :emptyHtml('🚀','لا حملات مُرسلة في السجل بعد'));
 }
 
 /* ----- calendar + tasks ----- */
@@ -5129,84 +5244,25 @@ async function renderTasks(v){
 /* ----- backup ----- */
 async function renderBackup(v){
   var token=renderSeq;
-  v.innerHTML=pageHead('💾 النسخ الاحتياطي','إعدادات وقوالب وملاحظات ووسوم — دون أي كلمة مرور أو أسرار.')
-    +'<div class="panel"><h3>⬇️ تصدير نسخة</h3><p class="hsub">ملف JSON يحفظ إعدادات الإدارة والإشعارات اليومية والقوالب والملاحظات والوسوم.</p>'
-    +'<button class="btn" id="backupExport">تنزيل النسخة الاحتياطية</button></div>'
-    +'<div class="panel"><h3>⬆️ استيراد نسخة</h3><p class="hsub">اختر ملفاً، عاين محتواه، ثم أكّد. تُحفظ نسخة قبل الاستيراد تلقائياً.</p>'
-    +'<input type="file" id="backupFile" accept="application/json,.json">'
-    +'<div id="backupPreview"></div>'
-    +'<button class="btn ghost" id="backupImport" disabled>تأكيد الاستيراد</button></div>'
-    +'<div class="panel"><h3>🕘 سجل تغييرات الإعدادات</h3><div id="backupHistory">'+skeletonHtml(2)+'</div></div>';
-  var imported=null;
-  document.getElementById('backupExport').onclick=async function(){
-    var r=await apiNew('adminBackup',{op:'export'});
-    if(!r||r.ok===false||!r.backup){toast((r&&r.message)||'تعذّر التصدير',1);return}
-    var blob=new Blob([JSON.stringify(r.backup,null,2)],{type:'application/json'});
-    var a=document.createElement('a');a.href=URL.createObjectURL(blob);
-    var _d=new Date();
-    a.download='vaultax-admin-backup-'+_d.getFullYear()+'-'+String(_d.getMonth()+1).padStart(2,'0')+'-'+String(_d.getDate()).padStart(2,'0')+'.json';
-    document.body.appendChild(a);a.click();a.remove();
-    setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
-    toast('⬇️ تم تنزيل النسخة الاحتياطية');
-  };
-  document.getElementById('backupFile').onchange=function(){
-    var file=this.files&&this.files[0];if(!file)return;
-    var reader=new FileReader();
-    reader.onload=async function(){
-      try{imported=JSON.parse(String(reader.result||''))}catch(e){imported=null}
-      var box=document.getElementById('backupPreview');
-      var importBtn=document.getElementById('backupImport');
-      if(importBtn)importBtn.disabled=true;
-      if(!box)return;
-      if(!imported){box.innerHTML='<div class="notice bad">الملف ليس JSON صالحاً</div>';return}
-      var r=await apiNew('adminBackup',{op:'import_preview',backup:imported});
-      if(r&&r.ok!==false){
-        var s=r.summary||{};
-        box.innerHTML='<div class="notice">معاينة: قوالب '+s.templates+' · ملاحظات '+s.notes
-          +' · إعدادات '+(s.settings?'نعم':'لا')+' · يومية '+(s.dailyPush?'نعم':'لا')
-          +(s.exportedAt?'<br>تاريخ النسخة '+esc(fmtDate(s.exportedAt)):'')+'</div>';
-        var ib=document.getElementById('backupImport');if(ib)ib.disabled=false;
-      }else box.innerHTML='<div class="notice bad">'+esc((r&&r.message)||'نسخة غير صالحة')+'</div>';
-    };
-    reader.readAsText(file);
-  };
-  function afterBackupApplied(){
-    settings=null;dailyState=null;dailyDirty=false;customTpls=null;
-    try{localStorage.removeItem('vxAdminPushTemplates')}catch(e){}
-    invalidateCache();schedItems=null;
-  }
-  document.getElementById('backupImport').onclick=async function(){
-    if(!imported||!confirm('استيراد هذه النسخة واستبدال الإعدادات والقوالب والملاحظات الحالية؟'))return;
-    this.disabled=true;this.textContent='جارٍ الاستيراد…';
-    var r=await apiNew('adminBackup',{op:'import',backup:imported});
-    this.textContent='تأكيد الاستيراد';
-    toast(r&&r.ok!==false?'✅ تم استيراد النسخة':((r&&r.message)||'تعذّر الاستيراد'),
-      !(r&&r.ok!==false));
-    if(r&&r.ok!==false){afterBackupApplied();render()}
-    else this.disabled=false;
-  };
-  var h=await apiNew('adminBackup',{op:'history'});
+  v.innerHTML=pageHead('💾 النسخ الاحتياطي','الخادم يعرض أعداد السجلات فقط — التصدير والاستيراد والاسترجاع غير متاحة من هنا.')
+    +'<div class="panel"><h3>📦 حالة البيانات</h3><div id="backupCounts">'+skeletonHtml(2)+'</div></div>'
+    +'<div class="notice">⬇️ تنزيل نسخة كاملة أو ⬆️ استيرادها أو استرجاعها غير متاح على الخادم حالياً. النسخ الاحتياطي الحقيقي لقاعدة البيانات يتم من لوحة Supabase، ولن يُنزَّل من هنا ملف يدّعي أنه نسخة كاملة.</div>'
+    +'<div class="panel"><button class="btn ghost" disabled style="opacity:.55">تنزيل النسخة الاحتياطية (غير متاح)</button>'
+    +'<button class="btn ghost" disabled style="opacity:.55;margin-top:8px">استيراد نسخة (غير متاح)</button></div>';
+  var r=await apiNew('adminBackup',{});
   if(token!==renderSeq||tab!=='backup')return;
-  var hbox=document.getElementById('backupHistory');if(!hbox)return;
-  hbox.innerHTML=(h&&h.items&&h.items.length)?h.items.map(function(it){
-    return '<div class="mini-row"><span><b>'+esc(it.summary||it.action)+'</b><br>'
-      +'<span class="muted">'+esc(fmtDate(it.timestamp))+' · '+esc(it.action)+'</span></span>'
-      +'<button class="mini gold" data-restore="'+esc(it.id)+'">استرجاع</button></div>'}).join('')
-    :emptyHtml('🕘','لا نسخ سجل بعد — ستظهر هنا قبل كل تعديل إعدادات.');
-  hbox.querySelectorAll('[data-restore]').forEach(function(b){
-    b.onclick=async function(){
-      if(!confirm('استرجاع إعدادات هذه النسخة؟ ستُحفظ نسخة من الحالية أولاً.'))return;
-      b.disabled=true;b.textContent='جارٍ الاسترجاع…';
-      var r=await apiNew('adminBackup',{op:'restore',id:b.dataset.restore});
-      b.disabled=false;b.textContent='استرجاع';
-      toast(r&&r.ok!==false?'✅ تم الاسترجاع':((r&&r.message)||'تعذّر الاسترجاع'),
-        !(r&&r.ok!==false));
-      if(r&&r.ok!==false){
-        settings=null;dailyState=null;dailyDirty=false;customTpls=null;
-        try{localStorage.removeItem('vxAdminPushTemplates')}catch(e){}
-        invalidateCache();schedItems=null;render();
-      }
-    }});
+  var box=document.getElementById('backupCounts');if(!box)return;
+  if(!r||r.ok===false||!r.counts){
+    box.innerHTML='<div class="notice bad">'+esc((r&&r.message)||'تعذّر جلب أعداد السجلات')+'</div>';return}
+  var labels={profiles:'المستخدمون',deposits:'الإيداعات',withdrawals:'السحوبات',
+    transfers:'التحويلات',swaps:'التبديلات',sync_codes:'أكواد التداول',
+    plans:'الخطط',referral_rewards:'مكافآت الإحالة',support_tickets:'تذاكر الدعم',
+    app_settings:'إعدادات التطبيق',feature_flags:'مفاتيح الأقسام',
+    deposit_catalog:'عناوين الإيداع'};
+  box.innerHTML=Object.keys(r.counts).map(function(k){
+    return '<div class="mini-row"><span>'+esc(labels[k]||k)+'</span><b>'
+      +esc(r.counts[k])+(r.cappedAt&&r.counts[k]>=r.cappedAt?'+':'')+'</b></div>'}).join('')
+    +(r.cappedAt?'<div class="db-note">العدد يُحسب حتى '+esc(r.cappedAt)+' سجل لكل جدول.</div>':'');
 }
 
 /* ----- plan control + expiring (used from plans page) ----- */
@@ -5317,7 +5373,8 @@ async function loadExpiringPlansBox(){
 }
 
 async function doLogin(){
-  PW=document.getElementById('pw').value;
+  var typed=document.getElementById('pw').value;
+  PW=typed;
   var btn=document.getElementById('loginBtn');btn.disabled=true;btn.textContent='جارٍ الدخول…';
   document.getElementById('loginErr').textContent='';
   try{var r=await api('adminLogin');
@@ -5614,10 +5671,8 @@ function vxAsstDraftNotification(prompt){
   var seg='all',minBalance='';
   if(vxAsstHas(t,['غير موثق','غير الموثقين','unverified']))seg='unverified';
   else if(vxAsstHas(t,['موثق','موثقين','verified','kyc']))seg='verified';
-  else if(vxAsstHas(t,['خطه نشطه','اصحاب الخطط','active plan']))seg='activePlan';
-  else if(vxAsstHas(t,['جدد','جديدين','new users']))seg='new7';
   var bal=t.match(/رصيد[^0-9]*([0-9]+(?:\.[0-9]+)?)/);
-  if(bal){seg='balanceOver';minBalance=bal[1]}
+  if(bal){seg='withBalance'}
   var screen='home';
   if(vxAsstHas(t,['محفظه','ايداع','سحب','رصيد','wallet','deposit','withdraw']))screen='wallet';
   else if(vxAsstHas(t,['تداول','صفقه','سوق','خطه','sync','trade','market','plan']))screen='sync';
@@ -7384,9 +7439,9 @@ function vxPush31(v){
   +'<div class="sched-card"><div class="form-grid">'
   +'<label class="fl">🕐 الوقت كل يوم<input type="time" id="recTime" value="09:00"></label>'
   +'<label class="fl">🔁 التكرار<select id="recDays">'
-  +'<option value="1">يوم واحد فقط</option><option value="2">يومان</option>'
-  +'<option value="7">أسبوع (7 أيام)</option><option value="0" selected>للأبد حتى أوقفه</option>'
+  +'<option value="0" selected>كل يوم حتى أوقفه</option>'
   +'</select></label></div>'
+  +'<div class="db-note">مدة محدودة (يوم/أسبوع) غير متاحة على الخادم — الجدول يعمل كل يوم حتى توقفه أو تحذفه.</div>'
   +'<button class="btn" id="recCreate">🔁 إنشاء الجدول اليومي</button>'
   +'<div id="recList"><div class="empty">⏳ جارٍ تحميل الجداول…</div></div></div>';
   var anchor=v.querySelector('.daily-card');
@@ -7398,39 +7453,47 @@ function vxPush31(v){
     if(!title.trim()||!body.trim()){toast('اكتب عنوان الإشعار ونصه في الأعلى أولاً',1);
       window.scrollTo({top:0,behavior:'smooth'});return}
     this.disabled=true;
-    var r=await api('adminRecurringPush',{op:'create',title:title.trim(),body:body.trim(),
-      time:document.getElementById('recTime').value,
-      days:Number(document.getElementById('recDays').value)});
+    var r=await api('adminSaveSchedule',{name:title.trim(),title:title.trim(),
+      body:body.trim(),time_of_day:document.getElementById('recTime').value,
+      days:[0,1,2,3,4,5,6],target:{segment:'all'},active:true});
     this.disabled=false;
-    if(r&&r.ok){toast('🔁 تم إنشاء الجدول اليومي ✅');vxRecList(r.items)}
+    if(r&&r.ok){toast('🔁 تم إنشاء الجدول اليومي ✅');vxRecReload()}
     else toast((r&&r.message)||'تعذّر إنشاء الجدول',1);
   };
-  api('adminRecurringPush',{op:'list'}).then(function(r){
-    vxRecList(r&&r.items)}).catch(function(){vxRecList(null)});
+  vxRecReload();
+}
+async function vxRecReload(){
+  try{var r=await api('adminListSchedules',{});
+    var items=r&&(r.schedules||r.items);
+    if(typeof recList32==='function')recList32(items||null);
+    else vxRecList(items||null);
+  }catch(e){vxRecList(null)}
 }
 function vxRecList(items){
   var box=document.getElementById('recList');if(!box)return;
   if(!items){box.innerHTML='<div class="empty">تعذّر تحميل الجداول</div>';return}
   if(!items.length){box.innerHTML='<div class="empty" style="padding:16px">لا جداول يومية بعد</div>';return}
   box.innerHTML=items.map(function(it){
-    var dur=it.days===0?'للأبد':(it.days===1?'يوم واحد':it.days===2?'يومان':'أسبوع');
+    var dur=Array.isArray(it.days)?'كل يوم':'للأبد';
     return '<div class="sched-item'+(it.enabled?'':' past')+'"><div class="top" '
     +'style="display:flex;justify-content:space-between;gap:10px"><b>'+esc(it.title)+'</b>'
     +'<span class="badge'+(it.enabled?' done':' rej')+'">'+(it.enabled?'✅ يعمل':'⏸️ موقوف')+'</span></div>'
     +'<div class="muted">'+esc(it.body)+'</div>'
     +'<div class="when">🕐 كل يوم '+esc(it.time)+' · 🔁 '+dur
-    +' · أُرسل '+(it.sentCount||0)+' مرة</div>'
+    +'</div>'
     +'<div class="actions small"><button class="mini gold" data-rec-toggle="'+esc(it.id)+'">'
     +(it.enabled?'⏸️ إيقاف':'▶️ تشغيل')+'</button>'
     +'<button class="mini red" data-rec-del="'+esc(it.id)+'">🗑️ حذف</button></div></div>';
   }).join('');
   box.querySelectorAll('[data-rec-toggle]').forEach(function(b){
-    b.onclick=async function(){var r=await api('adminRecurringPush',
-      {op:'toggle',id:b.dataset.recToggle});if(r&&r.ok)vxRecList(r.items)}});
+    b.onclick=async function(){var r=await api('adminToggleSchedule',
+      {id:b.dataset.recToggle});if(r&&r.ok)vxRecReload();
+      else toast((r&&r.message)||'تعذّر تحديث الجدول',1)}});
   box.querySelectorAll('[data-rec-del]').forEach(function(b){
     b.onclick=async function(){if(!confirm('حذف هذا الجدول اليومي؟'))return;
-      var r=await api('adminRecurringPush',{op:'delete',id:b.dataset.recDel});
-      if(r&&r.ok){toast('🗑️ تم حذف الجدول');vxRecList(r.items)}}});
+      var r=await api('adminDeleteSchedule',{id:b.dataset.recDel});
+      if(r&&r.ok){toast('🗑️ تم حذف الجدول');vxRecReload()}
+      else toast((r&&r.message)||'تعذّر حذف الجدول',1)}});
 }
 
 /* --- duplicates page via More --- */
@@ -7704,10 +7767,10 @@ function enhanceRec(recCard,pt,pb){
     daysSel.style.display='none';
     var daysLabel=daysSel.closest?daysSel.closest('label'):null;
     var chips=el('div','rec-days');
-    chips.innerHTML=[[1,'يوم واحد'],[2,'يومان'],[7,'أسبوع'],[0,'للأبد']]
-      .map(function(o){return '<button class="chip'
-        +(Number(daysSel.value)===o[0]?' on':'')+'" data-rec-days="'+o[0]+'">'
-        +o[1]+'</button>'}).join('');
+    chips.innerHTML=[[0,'كل يوم حتى أوقفه']]
+      .map(function(o){return '<button class="chip on" data-rec-days="'+o[0]+'">'
+        +o[1]+'</button>'}).join('')
+      +'<span class="muted">مدة محدودة غير متاحة على الخادم</span>';
     var anchor=daysLabel||daysSel;
     anchor.after(chips);
     var lab=el('label','fl','🔁 مدة التكرار');anchor.after(lab);
@@ -7727,10 +7790,10 @@ function enhanceRec(recCard,pt,pb){
       if(!title||!body){toast('اكتب عنوان الإشعار اليومي ونصه أولاً',1);return}
       btn.disabled=true;
       try{
-        var r=await api('adminRecurringPush',{op:'create',title:title,body:body,
-          time:document.getElementById('recTime').value,
-          days:Number(document.getElementById('recDays').value)});
-        if(r&&r.ok){toast('🔁 تم إنشاء الجدول اليومي ✅');recList32(r.items)}
+        var r=await api('adminSaveSchedule',{name:title,title:title,body:body,
+          time_of_day:document.getElementById('recTime').value,
+          days:[0,1,2,3,4,5,6],target:{segment:'all'},active:true});
+        if(r&&r.ok){toast('🔁 تم إنشاء الجدول اليومي ✅');vxRecReload()}
         else toast((r&&r.message)||'تعذّر إنشاء الجدول',1);
       }catch(e){toast('تعذّر الاتصال بالخادم',1)}
       btn.disabled=false;
@@ -7756,13 +7819,13 @@ function recList32(items){
   if(!items.length){box.innerHTML='<div class="empty" style="padding:16px">لا جداول يومية بعد</div>';return}
   box.innerHTML='<div class="vx-sec-label" style="margin-top:14px">📋 جداولي الحالية ('+items.length+')</div>'
   +items.map(function(it){
-    var dur=it.days===0?'للأبد':(it.days===1?'يوم واحد':it.days===2?'يومان':'أسبوع');
+    var dur=Array.isArray(it.days)?'كل يوم':'للأبد';
     return '<div class="sched-item'+(it.enabled?'':' past')+'"><div class="top" '
     +'style="display:flex;justify-content:space-between;gap:10px;align-items:center"><b>'+esc(it.title)+'</b>'
     +'<span class="badge'+(it.enabled?' done':' rej')+'">'+(it.enabled?'✅ يعمل':'⏸️ موقوف')+'</span></div>'
     +'<div class="muted">'+esc(it.body)+'</div>'
     +'<div class="when">🕐 كل يوم '+esc(it.time)+' · 🔁 '+dur
-    +' · أُرسل '+(it.sentCount||0)+' مرة</div>'
+    +'</div>'
     +'<div class="actions small"><button class="sw big'+(it.enabled?' on':'')
     +'" data-rec-toggle="'+esc(it.id)+'" aria-label="تشغيل أو إيقاف الجدول"></button>'
     +'<span class="muted" style="flex:1;margin:0">'+(it.enabled?'يعمل — اضغط المفتاح للإيقاف':'موقوف — اضغط المفتاح للتشغيل')+'</span>'
@@ -7770,13 +7833,13 @@ function recList32(items){
   }).join('');
   box.querySelectorAll('[data-rec-toggle]').forEach(function(b){
     b.onclick=async function(){
-      var r=await api('adminRecurringPush',{op:'toggle',id:b.dataset.recToggle});
-      if(r&&r.ok){toast('🔁 تم تحديث الجدول');recList32(r.items)}
+      var r=await api('adminToggleSchedule',{id:b.dataset.recToggle});
+      if(r&&r.ok){toast('🔁 تم تحديث الجدول');vxRecReload()}
       else toast('تعذّر تحديث الجدول',1)}});
   box.querySelectorAll('[data-rec-del]').forEach(function(b){
     b.onclick=async function(){if(!confirm('حذف هذا الجدول اليومي؟'))return;
-      var r=await api('adminRecurringPush',{op:'delete',id:b.dataset.recDel});
-      if(r&&r.ok){toast('🗑️ تم حذف الجدول');recList32(r.items)}
+      var r=await api('adminDeleteSchedule',{id:b.dataset.recDel});
+      if(r&&r.ok){toast('🗑️ تم حذف الجدول');vxRecReload()}
       else toast('تعذّر حذف الجدول',1)}});
 }
 })();
