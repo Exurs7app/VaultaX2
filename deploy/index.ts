@@ -149,7 +149,7 @@ async function profileBy(b: any) {
   if (!ident) return null;
   const q = isUuid(ident) ? `id=eq.${esc(ident)}`
     : isEmail(ident) ? `email=eq.${esc(ident.toLowerCase())}`
-    : `or=(username.eq.${esc(ident)},uid.eq.${esc(ident)})`;
+    : `or=(username.eq.${esc(ident)},uid.eq.${esc(ident)},referral_code.eq.${esc(ident.toUpperCase())})`;
   const rows = await rest(`profiles?${q}&select=*&limit=1`);
   return rows?.[0] || null;
 }
@@ -171,8 +171,8 @@ function pubProfile(p: any, extra: Record<string, unknown> = {}) {
     displayName: p.display_name || "", name: p.display_name || p.username,
     balance: Number(p.balance), referralCode: p.referral_code, code: p.referral_code,
     inviteCode: p.referral_code,
-    referralLink: `https://vaultax2.pages.dev/app?ref=${p.referral_code}`,
-    inviteLink: `https://vaultax2.pages.dev/app?ref=${p.referral_code}`,
+    referralLink: `https://exurs7app.github.io/VaultaX2/?ref=${p.referral_code}`,
+    inviteLink: `https://exurs7app.github.io/VaultaX2/?ref=${p.referral_code}`,
     verificationStatus: p.verification_status,
     verificationRejectReason: p.verification_reject_reason || "",
     verificationNote: str(idn.note || "", 500),
@@ -241,7 +241,7 @@ async function usersMap(ids: string[]) {
   const map = new Map<string, any>();
   for (let i = 0; i < uniq.length; i += 100) {
     const rows = await rest(`profiles?id=in.(${uniq.slice(i, i + 100).map(esc).join(",")})` +
-      `&select=id,username,email,uid,display_name`).catch(() => []);
+      `&select=id,username,email,uid,display_name,referral_code`).catch(() => []);
     for (const u of rows) map.set(u.id, u);
   }
   return map;
@@ -314,7 +314,13 @@ function rowOut(kind: string, r: any, users: Map<string, any>, selfId?: string) 
     out.referrerUsername = ref?.username || ""; out.referrerUid = ref?.uid || "";
     out.memberUsername = mem?.username || ""; out.memberUid = mem?.uid || "";
     out.username = mem?.username || "";
+    out.referrer = ref?.username || ""; out.inviter = ref?.username || "";
+    out.member = mem?.username || ""; out.invited = mem?.username || "";
+    out.referralCode = ref?.referral_code || "";
     out.rewardAmount = Number(r.reward_amount || 0);
+    out.amount = out.rewardAmount; out.rewards = out.rewardAmount;
+    out.earnings = out.rewardAmount; out.level = r.level;
+    out.rejectionReason = r.rejection_reason || "";
     out.baseAmount = r.base_amount != null ? Number(r.base_amount) : null;
     out.sourceKind = r.source_kind;
   } else if (kind === "notification_inbox") {
@@ -423,6 +429,7 @@ function catalogOut(rows: any[]) {
 }
 function channelsOut(rows: any[]) {
   return (rows || []).map((c: any) => ({ ...sanitize(c), type: c.kind,
+    display: c.display || c.value,
     sortOrder: c.sort_order, enabled: c.active !== false }));
 }
 async function settingsObject() {
@@ -444,8 +451,8 @@ async function settingsObject() {
   const settings: Record<string, any> = { ...stored, ...obj,
     featureFlags, depositCatalog: catalogOut(catalog),
     supportChannels: channelsOut(channels),
-    latestVersion: upd.latest_version ?? 114, minVersion: upd.min_version ?? 114,
-    apkUrl: upd.apk_url || "https://github.com/Exurs7app/VaultaX2/raw/refs/heads/main/VaultaX.apk" };
+    latestVersion: upd.latest_version ?? 115, minVersion: upd.min_version ?? 115,
+    apkUrl: upd.apk_url || "https://github.com/Exurs7app/VaultaX2/raw/refs/heads/main/VaultaX2.apk" };
   delete settings.admin_settings;
   return sanitize(settings);
 }
@@ -899,7 +906,7 @@ Deno.serve(async (req) => {
       case "resolveRef": {
         const ref = str(b.ref || b.referralCode || b.code || b.identifier, 100);
         if (!ref) return err("not_found");
-        const rows = await rest(`profiles?or=(referral_code.eq.${esc(ref)},uid.eq.${esc(ref)})` +
+        const rows = await rest(`profiles?or=(referral_code.eq.${esc(ref.toUpperCase())},uid.eq.${esc(ref)},username.eq.${esc(ref)})` +
           `&deleted_at=is.null&banned=eq.false&select=username,uid,display_name&limit=1`);
         return rows.length ? ok({ username: rows[0].username, uid: rows[0].uid,
           displayName: rows[0].display_name || "", name: rows[0].display_name || rows[0].username })
@@ -1263,19 +1270,31 @@ Deno.serve(async (req) => {
       case "getTeam": case "getReferrals": {
         const p = await requireUser(req, b);
         const members = await rest(`profiles?invited_by=eq.${p.id}` +
-          `&select=username,uid,display_name,created_at,balance&order=created_at.desc`);
+          `&select=id,username,uid,display_name,created_at,balance&order=created_at.desc`);
         const memberRows = members.map((m: any) => ({ username: m.username, uid: m.uid,
           displayName: m.display_name || "", name: m.display_name || m.username,
+          level: 1, createdAt: m.created_at, joinedAt: m.created_at }));
+        const l2Rows = members.length ? await rest(
+          `profiles?invited_by=in.(${members.map((m: any) => m.id).join(",")})` +
+          `&select=username,uid,display_name,created_at,invited_by&order=created_at.desc`)
+          .catch(() => []) : [];
+        const level2Members = l2Rows.map((m: any) => ({ username: m.username,
+          uid: m.uid, displayName: m.display_name || "",
+          name: m.display_name || m.username, level: 2,
           createdAt: m.created_at, joinedAt: m.created_at }));
         const base = { code: p.referral_code, referralCode: p.referral_code,
           inviteCode: p.referral_code,
-          link: `https://vaultax2.pages.dev/app?ref=${p.referral_code}`,
-          referralLink: `https://vaultax2.pages.dev/app?ref=${p.referral_code}`,
-          inviteLink: `https://vaultax2.pages.dev/app?ref=${p.referral_code}`,
+          link: `https://exurs7app.github.io/VaultaX2/?ref=${p.referral_code}`,
+          referralLink: `https://exurs7app.github.io/VaultaX2/?ref=${p.referral_code}`,
+          inviteLink: `https://exurs7app.github.io/VaultaX2/?ref=${p.referral_code}`,
           username: p.username, uid: p.uid, teamCount: members.length,
           teamEarnings: Number(p.team_earnings || 0),
-          totals: { members: members.length, earnings: Number(p.team_earnings || 0) },
-          members: memberRows, team: memberRows };
+          level1: members.length, level1Count: members.length,
+          level2: level2Members.length, level2Count: level2Members.length,
+          rates: { level1: 0.20, level2: 0, profitRate: 0.20, directOnly: true },
+          totals: { members: members.length, level1: members.length,
+            level2: level2Members.length, earnings: Number(p.team_earnings || 0) },
+          members: memberRows, team: memberRows, level2Members };
         if (action === "getTeam") return ok(base);
         const rewards = await enrich("referral_rewards",
           await rest(`referral_rewards?referrer_id=eq.${p.id}&order=created_at.desc&limit=100`), p.id);
@@ -1650,14 +1669,27 @@ Deno.serve(async (req) => {
             if (!isUuid(id)) return err("invalid_id");
             const approve = decisionOf(b);
             if (approve === null) return err("invalid_decision");
+            const amtRaw = b.approvedAmount ?? b.rewardAmount ?? b.amount;
+            const amt = amtRaw == null || amtRaw === "" ? null : Number(amtRaw);
+            if (approve && amt !== null && (!Number.isFinite(amt) || amt < 0))
+              return err("invalid_amount");
             const result = await rpc("decide_referral_reward",
-              { p_id: id, p_approve: approve, p_admin: "admin" });
-            await audit("referral_decide", id, { approve, result });
-            return ok({ result, id, status: approve ? "approved" : "rejected" });
+              { p_id: id, p_approve: approve, p_admin: "admin",
+                p_rejection_reason: str(b.rejectionReason || b.reason, 500) || null,
+                p_approved_amount: amt });
+            await audit("referral_decide", id, { approve, result, amount: amt });
+            return ok({ result, id, status: approve ? "approved" : "rejected",
+              approvedAmount: amt });
           }
           const items = await enrich("referral_rewards",
             await rest("referral_rewards?order=created_at.desc&limit=200"));
-          return ok({ items, referrals: items });
+          const pending = items.filter((x: any) => x.status === "pending");
+          return ok({ items, referrals: items,
+            rates: { level1: 0.20, level2: 0, l1_rate: 0.20, l2_rate: 0, profitRate: 0.20, directOnly: true },
+            summary: { pending: pending.length,
+              pendingAmount: pending.reduce((a: number, x: any) => a + Number(x.rewardAmount || 0), 0),
+              rewards: items.filter((x: any) => x.status === "approved")
+                .reduce((a: number, x: any) => a + Number(x.rewardAmount || 0), 0) } });
         }
         if (action === "adminSupportTickets") {
           const rows = await rest(`support_tickets?order=updated_at.desc&limit=200` +
@@ -2213,7 +2245,7 @@ Deno.serve(async (req) => {
               `&order=created_at.desc&limit=1`))[0] || null;
           const replaceChannels = async (list: any[]) => {
             const norm = (c: any) => [str(c.kind || c.type, 50) || "link",
-              str(c.label, 200), str(c.value, 1000),
+              str(c.label, 200), str(c.value, 1000), str(c.display, 200),
               c.active !== false && c.enabled !== false].join("|");
             const current = await rest("support_channels?select=*&order=sort_order")
               .catch(() => []);
@@ -2228,6 +2260,7 @@ Deno.serve(async (req) => {
               if (!value && !c.label) continue;
               await insert("support_channels", { kind: str(c.kind || c.type, 50) || "link",
                 label: str(c.label, 200) || null, value,
+                display: str(c.display, 200) || value,
                 active: c.active !== false && c.enabled !== false,
                 sort_order: Math.trunc(Number(c.sortOrder ?? c.sort_order ?? i)) });
               i++;
@@ -2296,7 +2329,7 @@ Deno.serve(async (req) => {
           if (src.latestVersion != null || src.minVersion != null || src.apkUrl ||
               b.latestVersion != null || b.minVersion != null || b.apkUrl) {
             const upd: any = await getSetting("app_update",
-              { latest_version: 114, min_version: 114 });
+              { latest_version: 115, min_version: 115, apk_url: "https://github.com/Exurs7app/VaultaX2/raw/refs/heads/main/VaultaX2.apk" });
             const lv = src.latestVersion ?? b.latestVersion;
             const mv = src.minVersion ?? b.minVersion;
             const url = src.apkUrl || b.apkUrl;
@@ -2311,7 +2344,7 @@ Deno.serve(async (req) => {
             depositCatalog: settings.depositCatalog,
             supportChannels: settings.supportChannels });
         }
-        const upd: any = await getSetting("app_update", { latest_version: 114, min_version: 114 });
+        const upd: any = await getSetting("app_update", { latest_version: 115, min_version: 115, apk_url: "https://github.com/Exurs7app/VaultaX2/raw/refs/heads/main/VaultaX2.apk" });
         if (action === "adminSetMinVersion") {
           const mv = Number(b.minVersion ?? b.version);
           if (!Number.isFinite(mv) || mv < 0) return err("invalid_version");
@@ -2322,8 +2355,8 @@ Deno.serve(async (req) => {
           return ok({ appUpdate: sanitize(upd), latestVersion: upd.latest_version,
             minVersion: upd.min_version, apkUrl: upd.apk_url || "" });
         }
-        return ok({ latestVersion: upd.latest_version ?? 114,
-          minVersion: upd.min_version ?? 114, apkUrl: upd.apk_url || "",
+        return ok({ latestVersion: upd.latest_version ?? 115,
+          minVersion: upd.min_version ?? 115, apkUrl: upd.apk_url || "",
           appUpdate: sanitize(upd) });
       }
       case "adminDbStats": {
