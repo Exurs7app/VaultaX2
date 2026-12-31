@@ -627,10 +627,14 @@ const uploadKyc = async (userId: string, key: string, f: any) => {
   catch (e: any) { if (e.code === "invalid_image") fail("invalid_kyc_image"); throw e; }
 };
 async function isAdmin(b: any) {
-  const want = (Deno.env.get("ADMIN_MASTER_PASSWORD_SHA256") || "").toLowerCase();
+  const want = Deno.env.get("ADMIN_MASTER_PASSWORD_SHA256") || "";
   const pw = String(b.adminPassword || b.password || b.pw || "");
   if (!want || !pw) return false;
-  return timingSafeEq(await sha256(pw), want);
+  // Secret may hold the hex hash OR the password itself (user entered it
+  // directly). Hash form: compare hashes only. Plain form: compare text.
+  if (/^[0-9a-f]{64}$/i.test(want.trim()))
+    return timingSafeEq(await sha256(pw), want.trim().toLowerCase());
+  return timingSafeEq(await sha256(pw), await sha256(want));
 }
 const adminAttempts = new Map<string, { n: number; at: number }>();
 async function requireAdmin(req: Request, b: any) {
@@ -750,6 +754,7 @@ Deno.serve(async (req) => {
 const GOOGLE_AUDIENCES = new Set([
   "893468995210-m4rm6gj0vj1f4gjf97m6aar8e83ggoje.apps.googleusercontent.com",
   "893468995210-q792o91l1tofg8fe5imjonhdkvmkttpi.apps.googleusercontent.com",
+  "893468995210-3ihraaudjhb9dhkjkdnoqbt07n24tmig.apps.googleusercontent.com",
   ...(Deno.env.get("GOOGLE_AUDIENCES") || "").split(",").map((x) => x.trim()).filter(Boolean),
 ]);
 const b64url = (x: string) => Uint8Array.from(
@@ -773,7 +778,7 @@ async function verifyGoogleToken(token: string, nonce?: string) {
     fail("google_token_expired");
   if (nonce && claims.nonce !== nonce) fail("google_token_invalid");
   const email = str(claims.email, 254).toLowerCase();
-  if (!isEmail(email) || claims.email_verified !== true) fail("google_email_unverified");
+  if (!isEmail(email) || !(claims.email_verified === true || claims.email_verified === "true")) fail("google_email_unverified");
   if (!googleJwks || Date.now() - googleJwks.at > 3600000) {
     const r = await fetch("https://www.googleapis.com/oauth2/v3/certs");
     if (!r.ok) fail("google_keys_unavailable");
